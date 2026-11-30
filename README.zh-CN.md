@@ -28,6 +28,15 @@ Features:
 
 根据你的操作系统型号从  [release package](https://github.com/bupticybee/TexasSolver/releases) 下载相应的包, 解压缩, 安装就完成了。就是这么简单。
 
+### 在 macOS 上从源码构建
+
+```bash
+brew install qt@5 libomp
+./build-macos.sh
+```
+
+产物位于 `build-mac/TexasSolverGui.app` 和 `build-mac/TexasSolverGui.dmg`（ad-hoc 签名，仅适用于本机架构）。
+
 ## 图形界面版本使用
 
 在安装solver之后，双击应用的图标 (在windows下，双击TexasSolverGui.exe；在mac下，双击 TexasSolverGui.app) 来运行TexasSolver。

@@ -32,6 +32,15 @@ Feel free to mess with a toy solver [in google colab](https://colab.research.goo
 
 Download package according to your OS in [release package](https://github.com/bupticybee/TexasSolver/releases), unzip it, and install is done. It's that simple.
 
+### Build from source on macOS
+
+```bash
+brew install qt@5 libomp
+./build-macos.sh
+```
+
+The output is `build-mac/TexasSolverGui.app` and `build-mac/TexasSolverGui.dmg` (ad-hoc signed, host architecture only).
+
 ## GUI version Usage
 
 After install the solver, double click the application binary (TexasSolverGui.exe in windows or TexasSolverGui.app in MacOS) to run TexasSolver.

@@ -3,6 +3,10 @@
 #include "stdio.h"
 #include "include/runtime/qsolverjob.h"
 #include <QFileDialog>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QScrollArea>
+#include <QStyle>
 #include "include/library.h"
 
 QSTextEdit* MainWindow::s_textEdit = 0;
@@ -12,6 +16,14 @@ MainWindow::MainWindow(QWidget *parent) :
     ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    // The form's minimum height exceeds small screens (e.g. laptops on macOS),
+    // so let the content scroll instead of forcing the window off-screen.
+    QScrollArea *scrollArea = new QScrollArea(this);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidget(this->takeCentralWidget());
+    this->setCentralWidget(scrollArea);
+    fitToScreen();
     MainWindow::s_textEdit = this->get_logwindow();
     connect(this->ui->actionjson, &QAction::triggered, this, &MainWindow::on_actionjson_triggered);
     connect(this->ui->actionSettings, &QAction::triggered, this, &MainWindow::on_actionSettings_triggered);
@@ -78,6 +90,19 @@ MainWindow::~MainWindow()
     delete oop_delegate;
     delete oop_model;
     delete ui;
+}
+
+void MainWindow::fitToScreen()
+{
+    QScreen *screen = QGuiApplication::primaryScreen();
+    if(screen == NULL) return;
+    QRect available = screen->availableGeometry();
+    // resize() excludes the native title bar, so reserve room for it.
+    int titleBarHeight = this->style()->pixelMetric(QStyle::PM_TitleBarHeight);
+    QSize bound(available.width(), available.height() - titleBarHeight);
+    this->resize(this->size().boundedTo(bound));
+    this->move(available.x() + (available.width() - this->width()) / 2,
+               available.y() + (available.height() - this->height() - titleBarHeight) / 2);
 }
 
 void MainWindow::on_actionjson_triggered(){

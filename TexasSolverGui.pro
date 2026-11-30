@@ -27,15 +27,13 @@ TRANSLATIONS =  lang_cn.ts\
 
 
 macx: {
-QMAKE_CXXFLAGS += -Xpreprocessor -fopenmp -lomp -I/usr/local/include
-}
-
-macx: {
-QMAKE_LFLAGS += -lomp
-}
-
-macx: {
-LIBS += -L /usr/local/lib /usr/local/lib/libomp.dylib
+# Locate libomp: $LIBOMP_PREFIX, then Homebrew (Apple Silicon / Intel), then /usr/local.
+LIBOMP_PREFIX = $$(LIBOMP_PREFIX)
+isEmpty(LIBOMP_PREFIX):exists(/opt/homebrew/opt/libomp/lib/libomp.dylib): LIBOMP_PREFIX = /opt/homebrew/opt/libomp
+isEmpty(LIBOMP_PREFIX):exists(/usr/local/opt/libomp/lib/libomp.dylib): LIBOMP_PREFIX = /usr/local/opt/libomp
+isEmpty(LIBOMP_PREFIX): LIBOMP_PREFIX = /usr/local
+QMAKE_CXXFLAGS += -Xpreprocessor -fopenmp -I$$LIBOMP_PREFIX/include
+LIBS += -L$$LIBOMP_PREFIX/lib -lomp
 ICON = imgs/texassolver_logo.icns
 }
 

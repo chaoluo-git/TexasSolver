@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>翻前手牌范围 · 5/10 Ante 5</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f3f1e9;
+      --surface: #fffdf7;
+      --ink: #172f29;
+      --muted: #52625a;
+      --line: #d8ded3;
+      --primary: #184b3a;
+      --raise: #cce9d7;
+      --raise-ink: #15513a;
+      --call: #dbe5fa;
+      --call-ink: #243c76;
+      --fold: #ecebe5;
+      --fold-ink: #515750;
+      --limp: #eddef4;
+      --limp-ink: #623779;
+      --check: #fae7bd;
+      --check-ink: #734510;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { min-width: 280px; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--sans); }
+    button, input, select { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .43; }
+    button, input, select, summary, a { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 3px solid #126846; outline-offset: 3px; }
+    a { color: var(--primary); }
+    [hidden] { display: none !important; }
+    .shell { width: min(100% - 48px, 1296px); margin-inline: auto; }
+    .mast {
+      border-bottom: 1px solid #31614f;
+      background: #143b30;
+      color: #fffdf5;
+    }
+    .mast .shell { display: flex; align-items: end; justify-content: space-between; gap: 18px; padding: 27px 0 25px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(26px, 4.3vw, 38px); letter-spacing: -.05em; line-height: 1.2; }
+    .header-note { color: #bcd6c8; margin-top: 7px; }
+    .game-setup { text-align: right; font-size: 14px; color: #dcece2; }
+    .game-setup strong { display: block; color: #fffdf5; font: 700 19px/1.4 var(--mono); letter-spacing: -.04em; }
+    main.shell { padding-top: 24px; padding-bottom: 36px; }
+    .panel { min-width: 0; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
+    .controls { display: grid; gap: 16px; padding: 18px 20px; margin-bottom: 19px; }
+    .control-line { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; }
+    .control-label { min-width: 5em; flex: none; color: var(--muted); font-size: 13px; font-weight: 650; }
+    .options { display: flex; flex-wrap: wrap; gap: 6px; }
+    .option {
+      min-height: 34px;
+      padding: 5px 12px;
+      border: 1px solid #d5ded3;
+      border-radius: 8px;
+      background: #f9f8f2;
+      font-size: 13px;
+      font-weight: 680;
+      white-space: nowrap;
+    }
+    .option:not(:disabled):hover { border-color: #67927e; }
+    .option[aria-pressed="true"] { background: var(--primary); color: white; border-color: var(--primary); }
+    .setup-stat { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+    .board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, .52fr); align-items: start; gap: 18px; }
+    .range { padding: 16px; }
+    .range-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 13px; }
+    h2 { font-size: 18px; line-height: 1.3; letter-spacing: -.02em; }
+    .range-context { color: var(--muted); margin-top: 4px; font-size: 12px; }
+    .search { display: flex; gap: 5px; align-items: center; }
+    .search input { width: 9.4em; min-width: 0; height: 33px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: white; color: var(--ink); font-size: 13px; }
+    .search button { min-height: 33px; border-radius: 6px; padding: 4px 9px; }
+    .search-error { flex-basis: 100%; color: #96372b; font-size: 12px; }
+    .matrix { display: grid; gap: 3px; }
+    .matrix-row { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: inherit; }
+    .cell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 1px;
+      min-width: 0;
+      aspect-ratio: 1.12;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      font: 700 clamp(9px, 1.26vw, 14px)/1 var(--mono);
+      letter-spacing: -.04em;
+      background: var(--fill);
+      color: var(--tone);
+    }
+    .cell small { font: 650 clamp(7px, .93vw, 10px)/1 var(--sans); opacity: .86; white-space: nowrap; }
+    .cell.pair { border-color: color-mix(in srgb, var(--tone), transparent 72%); }
+    .cell:hover { border-color: var(--tone); }
+    .cell[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--tone); z-index: 1; }
+    .cell:focus-visible { z-index: 2; }
+    .action-raise { --fill: var(--raise); --tone: var(--raise-ink); }
+    .action-call { --fill: var(--call); --tone: var(--call-ink); }
+    .action-fold { --fill: var(--fold); --tone: var(--fold-ink); }
+    .action-limp { --fill: var(--limp); --tone: var(--limp-ink); }
+    .action-check { --fill: var(--check); --tone: var(--check-ink); }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .swatch { flex: 0 0 11px; width: 11px; height: 11px; border-radius: 3px; background: var(--fill); border: 1px solid var(--tone); }
+    .legend-number { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 690; }
+    .details-link { display: none; margin-top: 11px; font-weight: 650; font-size: 13px; }
+    .side { display: grid; gap: 15px; }
+    .decision, .provenance { padding: 17px; }
+    .decision { scroll-margin: 12px; }
+    .decision-head { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+    .hand-name { font: 750 30px/1.08 var(--mono); letter-spacing: -.09em; }
+    .hand-note { margin-top: 5px; color: var(--muted); font-size: 12px; }
+    .badge { display: inline-block; border-radius: 7px; background: var(--fill); color: var(--tone); padding: 5px 8px; font-size: 11px; font-weight: 720; white-space: nowrap; }
+    .decision-callout { border-radius: 9px; background: var(--fill); color: var(--tone); padding: 11px 12px; margin-top: 13px; }
+    .decision-main { font-size: 21px; font-weight: 750; line-height: 1.24; }
+    .decision-sub { margin-top: 4px; font-size: 12px; }
+    .ev-heading { margin-top: 16px; margin-bottom: 5px; color: var(--muted); font-size: 12px; }
+    .ev-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .ev-table th, .ev-table td { text-align: left; padding: 7px 5px; border-bottom: 1px solid #e5e8df; }
+    .ev-table th { color: var(--muted); font-size: 11px; font-weight: 650; }
+    .ev-table td:not(:first-child), .ev-table th:not(:first-child) { text-align: right; white-space: nowrap; }
+    .ev-table .best td { background: #edf4eb; color: var(--primary); font-weight: 700; }
+    .uncertainty { margin-top: 9px; font-size: 12px; color: var(--muted); }
+    .provenance { font-size: 13px; color: var(--muted); }
+    .provenance h2 { margin-bottom: 8px; color: var(--ink); font-size: 16px; }
+    .provenance p + p { margin-top: 7px; }
+    .provenance summary { cursor: pointer; color: var(--primary); font-weight: 700; margin-top: 11px; }
+    .provenance details p { margin-top: 6px; }
+    .provenance-meta { font: 11px/1.55 var(--mono); overflow-wrap: anywhere; }
+    .empty { padding: 17px; color: var(--muted); }
+    .error { padding: 17px; border-color: #dec1b7; color: #7b2d26; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    @media (max-width: 950px) {
+      .board { grid-template-columns: minmax(0, 1fr) minmax(260px, .65fr); gap: 12px; }
+      .shell { width: min(100% - 28px, 1296px); }
+      .range, .decision, .provenance { padding: 13px; }
+      .matrix { gap: 2px; }
+      .cell small { font-size: 8px; }
+    }
+    @media (max-width: 750px) {
+      .board { grid-template-columns: minmax(0, 1fr); }
+      .details-link { display: inline-block; }
+      .cell { aspect-ratio: 1.18; font-size: clamp(9px, 2vw, 14px); }
+      .cell small { font-size: clamp(7px, 1.33vw, 10px); }
+    }
+    @media (max-width: 480px) {
+      .shell { width: calc(100% - 18px); }
+      .mast .shell { align-items: start; flex-direction: column; gap: 5px; padding: 16px 3px; }
+      .header-note { display: none; }
+      .game-setup { text-align: left; font-size: 12px; }
+      .game-setup strong { display: inline; margin-right: 4px; font-size: 13px; }
+      main.shell { padding-top: 12px; }
+      .controls { padding: 11px; gap: 10px; margin-bottom: 11px; }
+      .control-line { gap: 5px 8px; }
+      .control-label { min-width: 4.1em; padding-top: 1px; }
+      .option { min-height: 32px; padding: 4px 8px; font-size: 12px; }
+      .range, .decision, .provenance { padding: 10px; }
+      .range-head { margin-bottom: 10px; }
+      .matrix { gap: 2px; }
+      .cell { aspect-ratio: 1; border-radius: 3px; }
+      .cell small { display: none; }
+      .search input { width: 8.1em; font-size: 12px; }
+      .legend { gap: 4px 9px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="mast">
+    <div class="shell">
+      <div>
+        <h1>翻前手牌范围</h1>
+        <p class="header-note">按人数、位置和前序动作查看模拟决策</p>
+      </div>
+      <p class="game-setup"><strong>5 / 10</strong> 每人前注 5 · 100 BB（1,000 筹码）</p>
+    </div>
+  </header>
+  <main class="shell">
+    <noscript><p class="panel error">打开 JavaScript 后即可离线查看手牌范围。</p></noscript>
+    <p id="data-error" class="panel error" role="alert" hidden>无法读取内嵌计算结果。请重新生成完整的 HTML 文件。</p>
+    <section id="controls" class="panel controls" aria-label="选择牌局" hidden>
+      <div class="control-line">
+        <span id="table-label" class="control-label">实际人数</span>
+        <div id="tables" class="options" role="group" aria-labelledby="table-label"></div>
+        <span id="starting-pot" class="setup-stat"></span>
+      </div>
+      <div class="control-line">
+        <span id="seat-label" class="control-label">我的位置</span>
+        <div id="seats" class="options" role="group" aria-labelledby="seat-label"></div>
+      </div>
+      <div class="control-line">
+        <span id="situation-label" class="control-label">前序动作</span>
+        <div id="situations" class="options" role="group" aria-labelledby="situation-label"></div>
+      </div>
+      <div id="opener-line" class="control-line" hidden>
+        <span id="opener-label" class="control-label">开注位置</span>
+        <div id="openers" class="options" role="group" aria-labelledby="opener-label"></div>
+      </div>
+      <div id="size-line" class="control-line" hidden>
+        <span id="size-label" class="control-label">开注总额</span>
+        <div id="sizes" class="options" role="group" aria-labelledby="size-label"></div>
+        <span class="setup-stat">选择与实战一致的金额</span>
+      </div>
+      <div id="profile-line" class="control-line" hidden>
+        <span id="profile-label" class="control-label">对手防守</span>
+        <div id="profiles" class="options" role="group" aria-labelledby="profile-label" aria-describedby="profile-description"></div>
+        <span id="profile-description" class="setup-stat"></span>
+      </div>
+    </section>
+    <div id="board" class="board" hidden>
+      <section class="panel range" aria-labelledby="range-title">
+        <div class="range-head">
+          <div>
+            <h2 id="range-title">手牌矩阵</h2>
+            <p id="range-context" class="range-context"></p>
+          </div>
+          <form id="search" class="search" role="search">
+            <label for="hand-search" class="visually-hidden">输入手牌</label>
+            <input id="hand-search" type="search" maxlength="8" placeholder="如 AKs、77、AhKh" spellcheck="false" autocomplete="off" aria-describedby="search-error">
+            <button type="submit" class="option">查找</button>
+          </form>
+          <p id="search-error" class="search-error" role="status" hidden></p>
+        </div>
+        <div id="matrix" class="matrix" role="grid" aria-label="169 种翻前手牌。使用方向键移动，回车确认。"></div>
+        <div id="legend" class="legend" aria-label="动作分布，按手牌组合加权"></div>
+        <a href="#decision" class="details-link">查看选中手牌的动作和金额</a>
+      </section>
+      <div class="side">
+        <section id="decision" class="panel decision" aria-labelledby="hand-name" tabindex="-1">
+          <div class="decision-head">
+            <div>
+              <h2 id="hand-name" class="hand-name"></h2>
+              <p id="hand-note" class="hand-note"></p>
+            </div>
+            <span id="decision-position" class="badge action-fold"></span>
+          </div>
+          <div id="decision-callout" class="decision-callout" aria-live="polite">
+            <p id="decision-main" class="decision-main"></p>
+            <p id="decision-sub" class="decision-sub"></p>
+          </div>
+          <p class="ev-heading">模型 EV（相对当前决策，筹码）</p>
+          <table class="ev-table" aria-label="每个候选动作的模拟期望收益">
+            <thead><tr><th scope="col">动作</th><th scope="col">EV</th><th scope="col">差值标准误</th></tr></thead>
+            <tbody id="ev-rows"></tbody>
+          </table>
+          <p id="uncertainty" class="uncertainty"></p>
+        </section>
+        <section class="panel provenance" aria-labelledby="method-title">
+          <h2 id="method-title">计算条件</h2>
+          <p>所有位置起手均为 1,000 筹码，无抽水、无 straddle。前注不计入下注总额。</p>
+          <p id="method-summary">动作来自本地蒙特卡洛模拟，选出模型中估计 EV 最高的一项。</p>
+          <p>翻牌最多模拟一次半池下注，其他玩家可以跟注或弃牌。仍有多人时发完转牌、河牌再摊牌。</p>
+          <p id="effective-samples" hidden></p>
+          <details>
+            <summary>如何理解这张表</summary>
+            <p>范围占比按 1,326 种底牌组合加权。对子每格 6 组，同花 4 组，非同花 12 组。斜线上方为同花。</p>
+            <p>所有玩家的后续动作由固定策略模拟。页面只输出翻前决策。结果依赖固定策略和候选尺度，未求解多人纳什均衡。差值标准误反映模拟中的抽样波动。</p>
+            <p id="scope-note"></p>
+            <p id="run-meta" class="provenance-meta"></p>
+          </details>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script type="application/json" id="strategy-data">__PREFLOP_DATA__</script>
+  <script>
+    (() => {
+      "use strict";
+      const $ = id => document.getElementById(id);
+      const earlyPositions = ["UTG", "UTG+1", "UTG+2"];
+      const latePositions = ["LJ", "HJ", "CO", "BTN", "SB", "BB"];
+      const actionKinds = ["raise", "call", "limp", "check", "fold"];
+      const actionNames = { raise: "加注", call: "跟注", limp: "补齐", check: "过牌", fold: "弃牌" };
+      const modeNames = { rfi: "前面全弃 · 首次加注", vsOpen: "面对单次开注" };
+      const fullStack = 1000;
+      const bigBlind = 10;
+      const ante = 5;
+      const ranks = "AKQJT98765432";
+      const formatter = new Intl.NumberFormat("zh-CN");
+
+      const element = (tag, className, content) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (content !== undefined) node.textContent = content;
+        return node;
+      };
+      const integer = value => formatter.format(value);
+      const number = value => (Math.abs(value) < .005 ? 0 : value).toFixed(2);
+      const signedNumber = value => (value >= .005 ? "+" : "") + number(value);
+      const position = (players, seat) => {
+        const earlySeats = players - latePositions.length;
+        return seat < earlySeats ? earlyPositions[seat] : latePositions[seat - earlySeats];
+      };
+      const countCombos = hand => hand.length === 2 ? 6 : hand.endsWith("s") ? 4 : 12;
+      const kindOf = (scene, action) => scene.mode === "rfi" && action.kind === "call" ? "limp" : action.kind;
+      const totalPot = players => 15 + ante * players;
+      const isAllIn = action => action.kind === "raise" && action.to === fullStack - ante;
+      const tableKey = (profile, players) => JSON.stringify([profile ?? null, players]);
+      const sceneKey = ({ profile, players, hero, mode, opener, openTo }) =>
+        JSON.stringify([profile ?? null, players, hero, mode, opener, openTo]);
+
+      function nameOf(scene, action, compact = false) {
+        switch (kindOf(scene, action)) {
+          case "raise": {
+            const label = isAllIn(action) ? "全下" : scene.mode === "vsOpen" ? "3-bet" : "开注";
+            return compact ? label + " " + integer(action.to) : label + "到 " + integer(action.to);
+          }
+          case "call": return "跟注 +" + integer(action.add);
+          case "limp": return "补齐 +" + integer(action.add);
+          case "check": return "过牌";
+          case "fold": return "弃牌";
+          default: throw new Error("Unknown action");
+        }
+      }
+
+      function costOf(scene, action) {
+        switch (kindOf(scene, action)) {
+          case "raise":
+            return "本次再放入 " + integer(action.add) + " 筹码 · 加到 " +
+              (action.to / bigBlind).toLocaleString("zh-CN") + " BB";
+          case "call": return "本次再放入 " + integer(action.add) + " 筹码，跟到 " + integer(action.to);
+          case "limp": return "本次再放入 " + integer(action.add) + " 筹码，补到大盲 " + integer(action.to);
+          case "fold": return "本次无需再投入筹码";
+          case "check": return "本次无需再投入筹码，保留参与资格";
+          default: throw new Error("Unknown action");
+        }
+      }
+
+      function verifyPayload(data) {
+        if (!Array.isArray(data.hands) || data.hands.length !== 169 ||
+            new Set(data.hands).size !== 169 || !Array.isArray(data.scenarios) ||
+            !Number.isInteger(data.meta?.samples) || data.meta.samples < 1) {
+          throw new Error("Invalid preflop dataset");
+        }
+        const profiles = data.meta.profiles ?? [];
+        if (!Array.isArray(profiles) || profiles.some(profile => !profile ||
+            typeof profile.id !== "string" || !profile.id ||
+            typeof profile.label !== "string" || !profile.label ||
+            typeof profile.description !== "string")) {
+          throw new Error("Invalid defense profiles");
+        }
+        const profileIds = new Set(profiles.map(profile => profile.id));
+        if (profileIds.size !== profiles.length) throw new Error("Duplicate defense profile");
+        if (!profiles.length) profileIds.add(null);
+        const scenarios = new Set();
+        const situations = new Map();
+        for (const scene of data.scenarios) {
+          if (!Number.isInteger(scene.players) || scene.players < 5 || scene.players > 9 ||
+              !Number.isInteger(scene.hero) || scene.hero < 0 || scene.hero >= scene.players ||
+              !profileIds.has(scene.profile ?? null) ||
+              !Number.isFinite(scene.pot) || !(scene.mode === "rfi" || scene.mode === "vsOpen") ||
+              !Array.isArray(scene.actions) || scene.actions.length < 1 ||
+              !Array.isArray(scene.rows) || scene.rows.length !== 169) {
+            throw new Error("Invalid scenario");
+          }
+          const key = sceneKey(scene);
+          if (scenarios.has(key)) throw new Error("Duplicate scenario");
+          scenarios.add(key);
+          const situation = sceneKey({ ...scene, profile: null });
+          situations.set(situation, (situations.get(situation) || 0) + 1);
+          for (const action of scene.actions) {
+            if (!["raise", "call", "fold", "check"].includes(action.kind) ||
+                !Number.isInteger(action.to) || !Number.isInteger(action.add) || action.add < 0) {
+              throw new Error("Invalid action");
+            }
+          }
+          for (const row of scene.rows) {
+            if (!Array.isArray(row) || !Number.isInteger(row[0]) || row[0] < 0 || row[0] >= scene.actions.length ||
+                !Array.isArray(row[1]) || row[1].length !== scene.actions.length ||
+                !Array.isArray(row[2]) || row[2].length !== scene.actions.length ||
+                !row[1].every(Number.isFinite) ||
+                !row[2].every(se => Number.isFinite(se) && se >= 0)) {
+              throw new Error("Invalid scenario estimate");
+            }
+          }
+        }
+        if (!situations.size || [...situations.values()].some(count => count !== profileIds.size)) {
+          throw new Error("Defense profiles do not cover the same situations");
+        }
+      }
+
+      try {
+        const data = JSON.parse($("strategy-data").textContent);
+        verifyPayload(data);
+        const scenariosByTable = new Map();
+        const scenarioIndex = new Map();
+        const handIndex = new Map(data.hands.map((hand, i) => [hand, i]));
+        const profiles = new Map((data.meta.profiles ?? []).map(profile => [profile.id, profile]));
+        const profileOptions = [...profiles.keys()];
+        const unique = list => [...new Set(list)];
+
+        for (const scene of data.scenarios) {
+          const table = tableKey(scene.profile, scene.players);
+          if (!scenariosByTable.has(table)) scenariosByTable.set(table, []);
+          scenariosByTable.get(table).push(scene);
+          scenarioIndex.set(sceneKey(scene), scene);
+        }
+        const playerOptions = unique(data.scenarios.map(scene => scene.players)).sort((a, b) => a - b);
+        const initialPlayers = playerOptions.includes(8) ? 8 : playerOptions.at(-1);
+        const state = {
+          profile: profiles.has("pressure") ? "pressure" : profileOptions[0] ?? null,
+          players: initialPlayers,
+          hero: initialPlayers - 3,
+          mode: "rfi",
+          opener: null,
+          openTo: null,
+          hand: handIndex.get("AKs") ?? 0
+        };
+        let scene;
+        const cells = [];
+
+        const focusHandler = () => {
+          const active = document.activeElement;
+          const group = active?.parentElement;
+          const key = active?.dataset.choice;
+          return () => {
+            if (!key || !group || !group.isConnected) return;
+            const choices = Array.from(group.children);
+            const target = choices.find(n => n.dataset.choice === key && !n.disabled) ||
+              choices.find(n => n.getAttribute("aria-pressed") === "true");
+            target?.focus({ preventScroll: true });
+          };
+        };
+
+        function options(target, values, selected, getLabel, choose, enabled = () => true) {
+          const nodes = values.map(value => {
+            const btn = element("button", "option", getLabel(value));
+            btn.type = "button";
+            btn.dataset.choice = String(value);
+            btn.disabled = !enabled(value);
+            btn.setAttribute("aria-pressed", String(value === selected));
+            btn.addEventListener("click", () => {
+              const restoreFocus = focusHandler();
+              choose(value);
+              render();
+              restoreFocus();
+            });
+            return btn;
+          });
+          $(target).replaceChildren(...nodes);
+        }
+
+        function renderControls() {
+          const all = scenariosByTable.get(tableKey(state.profile, state.players));
+          $("profile-line").hidden = !profileOptions.length;
+          if (profileOptions.length) {
+            options("profiles", profileOptions, state.profile, id => profiles.get(id).label, id => {
+              state.profile = id;
+            });
+            $("profile-description").textContent = profiles.get(state.profile).description;
+          }
+          const seats = Array.from({ length: state.players }, (_, seat) => seat);
+          options("tables", playerOptions, state.players, n => n + " 人", n => {
+            const relativeSeat = state.hero - state.players;
+            state.players = n;
+            state.hero = Math.max(0, n + relativeSeat);
+            state.opener = null;
+            state.openTo = null;
+          });
+          $("starting-pot").textContent = "开局底池 " + integer(totalPot(state.players)) + " 筹码";
+          options("seats", seats, state.hero, seat => position(state.players, seat), seat => {
+            state.hero = seat;
+            state.opener = null;
+            state.openTo = null;
+          });
+
+          const myScenarios = all.filter(entry => entry.hero === state.hero);
+          const modes = unique(myScenarios.map(entry => entry.mode));
+          if (!modes.includes(state.mode)) state.mode = modes[0];
+          options("situations", ["rfi", "vsOpen"], state.mode, mode => modeNames[mode], mode => {
+            state.mode = mode;
+            state.opener = null;
+            state.openTo = null;
+          }, mode => modes.includes(mode));
+
+          const facingOpen = state.mode === "vsOpen";
+          $("opener-line").hidden = !facingOpen;
+          $("size-line").hidden = !facingOpen;
+          if (!facingOpen) {
+            scene = scenarioIndex.get(sceneKey({ ...state, opener: null, openTo: null }));
+            return;
+          }
+
+          const openScenes = myScenarios.filter(entry => entry.mode === "vsOpen");
+          const openers = unique(openScenes.map(entry => entry.opener)).sort((a, b) => a - b);
+          if (!openers.includes(state.opener)) state.opener = openers.at(-1);
+          options("openers", openers, state.opener, seat => position(state.players, seat), seat => {
+            state.opener = seat;
+            state.openTo = null;
+          });
+          const sizes = unique(openScenes.filter(entry => entry.opener === state.opener)
+            .map(entry => entry.openTo)).sort((a, b) => a - b);
+          if (!sizes.includes(state.openTo)) state.openTo = sizes[Math.floor(sizes.length / 2)];
+          options("sizes", sizes, state.openTo, integer, size => { state.openTo = size; });
+          scene = scenarioIndex.get(sceneKey(state));
+        }
+
+        function buildMatrix() {
+          for (let row = 0; row < 13; ++row) {
+            const line = element("div", "matrix-row");
+            line.setAttribute("role", "row");
+            for (let col = 0; col < 13; ++col) {
+              const i = row * 13 + col;
+              const button = element("button", "");
+              button.type = "button";
+              button.setAttribute("role", "gridcell");
+              const label = element("span", "", data.hands[i]);
+              const notes = element("small", "");
+              notes.setAttribute("aria-hidden", "true");
+              button.append(label, notes);
+              button.addEventListener("click", () => selectHand(i));
+              button.addEventListener("keydown", event => {
+                let nextRow = row;
+                let nextCol = col;
+                switch (event.key) {
+                  case "ArrowUp": --nextRow; break;
+                  case "ArrowDown": ++nextRow; break;
+                  case "ArrowLeft": --nextCol; break;
+                  case "ArrowRight": ++nextCol; break;
+                  case "Home": nextCol = 0; if (event.ctrlKey) nextRow = 0; break;
+                  case "End": nextCol = 12; if (event.ctrlKey) nextRow = 12; break;
+                  default: return;
+                }
+                event.preventDefault();
+                nextRow = Math.min(12, Math.max(0, nextRow));
+                nextCol = Math.min(12, Math.max(0, nextCol));
+                selectHand(nextRow * 13 + nextCol, true);
+              });
+              cells.push({ button, notes });
+              line.append(button);
+            }
+            $("matrix").append(line);
+          }
+        }
+
+        function setSelectedCell(index, selected) {
+          const button = cells[index].button;
+          button.tabIndex = selected ? 0 : -1;
+          button.setAttribute("aria-selected", String(selected));
+        }
+
+        function selectHand(index, focus = false) {
+          setSelectedCell(state.hand, false);
+          state.hand = index;
+          setSelectedCell(index, true);
+          renderDecision();
+          $("search-error").hidden = true;
+          if (focus) cells[index].button.focus();
+        }
+
+        function renderMatrix() {
+          const counts = new Map();
+          for (const action of scene.actions) counts.set(kindOf(scene, action), 0);
+          for (let i = 0; i < cells.length; ++i) {
+            const action = scene.actions[scene.rows[i][0]];
+            const kind = kindOf(scene, action);
+            const hand = data.hands[i];
+            const { button, notes } = cells[i];
+            const label = nameOf(scene, action);
+            button.className = "cell action-" + kind + (hand.length === 2 ? " pair" : "");
+            button.title = hand + " · " + label;
+            button.setAttribute("aria-label", hand + "，" + label);
+            notes.textContent = actionNames[kind] + (kind === "raise" ? String(action.to) : "");
+            setSelectedCell(i, i === state.hand);
+            counts.set(kind, counts.get(kind) + countCombos(hand));
+          }
+
+          $("legend").replaceChildren(...actionKinds.filter(kind => counts.has(kind)).map(kind => {
+            const item = element("span", "legend-item");
+            const swatch = element("span", "swatch action-" + kind);
+            swatch.setAttribute("aria-hidden", "true");
+            const percent = (100 * counts.get(kind) / 1326).toFixed(1) + "%";
+            item.append(swatch, element("span", "", actionNames[kind]), element("span", "legend-number", percent));
+            return item;
+          }));
+          const context = scene.mode === "rfi"
+            ? position(scene.players, scene.hero) + " 首次行动"
+            : position(scene.players, scene.hero) + " 面对 " + position(scene.players, scene.opener) +
+              " 开到 " + integer(scene.openTo);
+          $("range-context").textContent = context + " · 行动前底池 " + integer(scene.pot);
+        }
+
+        function renderDecision() {
+          const hand = data.hands[state.hand];
+          const [best, evs, errors] = scene.rows[state.hand];
+          const bestAction = scene.actions[best];
+          $("hand-name").textContent = hand;
+          $("hand-note").textContent = hand.length === 2 ? "口袋对子" : hand.endsWith("s") ? "同花手牌" : "不同花手牌";
+          $("decision-position").textContent = position(scene.players, scene.hero) + " · " + scene.players + " 人";
+          $("decision-callout").className = "decision-callout action-" + kindOf(scene, bestAction);
+          $("decision-main").textContent = nameOf(scene, bestAction);
+          $("decision-sub").textContent = costOf(scene, bestAction);
+
+          const order = evs.map((_, i) => i).sort((a, b) => evs[b] - evs[a] || (a === best ? -1 : b === best ? 1 : a - b));
+          $("ev-rows").replaceChildren(...order.map(i => {
+            const row = element("tr", i === best ? "best" : "");
+            row.append(element("td", "", nameOf(scene, scene.actions[i], true)),
+              element("td", "", signedNumber(evs[i])), element("td", "", i === best ? "—" : number(errors[i])));
+            return row;
+          }));
+
+          if (order.length <= 1) {
+            $("uncertainty").textContent = "此局面只有一个合法候选动作。";
+            return;
+          }
+          const alternative = order.find(i => i !== best);
+          const gap = Math.max(0, evs[best] - evs[alternative]);
+          const close = gap <= 2 * errors[alternative];
+          $("uncertainty").textContent = "领先下一动作 " + number(gap) +
+            " 筹码" + (close ? "，与抽样误差相近。" : "。");
+        }
+
+        function parseHand(input) {
+          const cleaned = input.trim().toUpperCase()
+            .replaceAll("10", "T").replace(/\s|\uFE0F/g, "")
+            .replaceAll("♣", "C").replaceAll("♦", "D").replaceAll("♥", "H").replaceAll("♠", "S");
+          const exact = /^([AKQJT2-9])([CDHS])([AKQJT2-9])([CDHS])$/.exec(cleaned);
+          let first;
+          let second;
+          let suffix;
+          if (exact) {
+            [, first, , second] = exact;
+            if (first === second && exact[2] === exact[4]) return null;
+            suffix = first === second ? "" : exact[2] === exact[4] ? "s" : "o";
+          } else {
+            const type = /^([AKQJT2-9])([AKQJT2-9])([SO]?)$/.exec(cleaned);
+            if (!type) return null;
+            [, first, second, suffix] = type;
+            if ((first === second) === Boolean(suffix)) return null;
+            suffix = suffix.toLowerCase();
+          }
+          return (ranks.indexOf(first) <= ranks.indexOf(second) ? first + second : second + first) + suffix;
+        }
+
+        function render() {
+          renderControls();
+          renderMatrix();
+          renderDecision();
+          const minimum = scene.minEffectiveSamples;
+          $("effective-samples").hidden = !Number.isFinite(minimum);
+          if (Number.isFinite(minimum)) {
+            $("effective-samples").textContent = "当前局面各手牌中，最少约有 " +
+              integer(Math.floor(minimum)) + " 个有效样本。";
+          }
+        }
+
+        $("search").addEventListener("submit", event => {
+          event.preventDefault();
+          const hand = parseHand($("hand-search").value);
+          if (!handIndex.has(hand)) {
+            $("search-error").textContent = "请输入 77、AKs、AKo 或 AhKh 这样的手牌。";
+            $("search-error").hidden = false;
+            return;
+          }
+          $("hand-search").value = hand;
+          selectHand(handIndex.get(hand), true);
+        });
+        $("hand-search").addEventListener("input", () => { $("search-error").hidden = true; });
+
+        $("method-summary").textContent = "每种手牌和局面抽样 " + integer(data.meta.samples) +
+          " 组发牌。模型建议采用估计 EV 最高的动作。";
+        $("scope-note").textContent = "面对开注时，前面只有一人加注，其他已行动玩家全部弃牌。前面有人跟注、跛入或已经再加注时，需要分别模拟。";
+        const runFacts = [data.meta.model, "随机种子 " + data.meta.seed];
+        if (Number.isFinite(data.meta.elapsedSeconds)) runFacts.push("实际耗时 " + data.meta.elapsedSeconds.toFixed(1) + " 秒");
+        if (Number.isInteger(data.meta.equitySamples)) runFacts.push("牌力校准每类 " + integer(data.meta.equitySamples) + " 局");
+        $("run-meta").textContent = runFacts.filter(Boolean).join(" · ");
+
+        buildMatrix();
+        render();
+        $("controls").hidden = false;
+        $("board").hidden = false;
+      } catch (error) {
+        $("data-error").hidden = false;
+        console.error(error);
+      }
+    })();
+  </script>
+</body>
+</html>
