@@ -107,20 +107,39 @@ jobs:
           if ($unknown.Count -gt 0) { $failures.Add("Unrecognized config command: $($unknown[0].Line)") }
           $values = @(Select-String -LiteralPath $log -Pattern 'Total exploitability (\S+) precent' |
               ForEach-Object { [double]$_.Matches[0].Groups[1].Value })
-          # Reference values of the macOS arm64 build. Compilers round differently, so allow a tolerance.
-          if ($values.Count -ne 6) {
-              $failures.Add("Expected 6 exploitability lines, found $($values.Count)")
+          # Reference values of the macOS arm64 build. Compilers round differently (FMA contraction,
+          # order of equal hands after sorting) and the differences grow over the iterations: a macOS
+          # build without FMA contraction ends at 1.25583. So the first two values must match closely,
+          # and the others must show the same convergence.
+          $reference = 81.438, 16.7723, 6.84399, 3.29692, 1.82191, 1.19798
+          if ($values.Count -ne $reference.Count) {
+              $failures.Add("Expected $($reference.Count) exploitability lines, found $($values.Count)")
           } else {
-              if ([math]::Abs($values[0] / 81.438 - 1) -gt 0.001) { $failures.Add("Initial exploitability $($values[0])% differs from 81.438%") }
-              if ([math]::Abs($values[-1] / 1.19798 - 1) -gt 0.02) { $failures.Add("Final exploitability $($values[-1])% differs from 1.19798%") }
+              foreach ($i in 0, 1) {
+                  if ([math]::Abs($values[$i] / $reference[$i] - 1) -gt 0.001) {
+                      $failures.Add("Exploitability $($values[$i])% at log interval $i differs from $($reference[$i])% by more than 0.1%")
+                  }
+              }
+              foreach ($i in 1..($values.Count - 1)) {
+                  if ($values[$i] -ge $values[$i - 1]) { $failures.Add("Exploitability did not decrease: $($values -join ', ')"); break }
+              }
+              if ([math]::Abs($values[-1] / $reference[-1] - 1) -gt 0.1) {
+                  $failures.Add("Final exploitability $($values[-1])% differs from $($reference[-1])% by more than 10%")
+              }
           }
+          $jsonOptions = [System.Text.Json.JsonDocumentOptions]::new()
+          $jsonOptions.MaxDepth = 4096
           foreach ($dump in 'output_result.json', 'output_evs.json') {
-              & python -c "import json, sys; json.load(open(sys.argv[1], encoding='utf-8'))" (Join-Path $work $dump)
-              if ($LASTEXITCODE -ne 0) { $failures.Add("$dump is missing or not valid JSON") }
+              $path = Join-Path $work $dump
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $failures.Add("$dump was not written"); continue }
+              $stream = [System.IO.File]::OpenRead($path)
+              try { [System.Text.Json.JsonDocument]::Parse($stream, $jsonOptions).Dispose() }
+              catch { $failures.Add("$dump ($((Get-Item -LiteralPath $path).Length) bytes) is not valid JSON: $($_.Exception.Message)") }
+              finally { $stream.Dispose() }
           }
 
           "### Solver test (turn spot, 4 threads)" >> $env:GITHUB_STEP_SUMMARY
-          "Exploitability at each log interval: $($values -join ', ') (% of pot; macOS reference 81.438 ... 1.19798)" >> $env:GITHUB_STEP_SUMMARY
+          "Exploitability at each log interval: $($values -join ', ') (% of pot; macOS reference: $($reference -join ', '))" >> $env:GITHUB_STEP_SUMMARY
           if ($failures.Count -gt 0) {
               foreach ($failure in $failures) { "::error title=Solver test::$failure" }
               & ./.github/scripts/report-failure.ps1 -Title 'Solver test log' -Path $log
