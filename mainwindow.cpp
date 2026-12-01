@@ -17,14 +17,25 @@ MainWindow::MainWindow(QWidget *parent) :
     ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
-    // The form's minimum height exceeds small screens (e.g. laptops on macOS),
-    // so let the content scroll instead of forcing the window off-screen.
+#ifdef Q_OS_MAC
+    // Use the system menu bar at the top of the screen, as Mac apps do; an in-window menu bar
+    // costs the window a row of height. Keep every action in its menu: Qt would otherwise move
+    // "Settings" into the application menu when the English translation is loaded.
+    for (QAction *action : this->findChildren<QAction *>()) {
+        action->setMenuRole(QAction::NoRole);
+    }
+    this->ui->menuBar->setNativeMenuBar(true);
+    // The form's minimum height of 20 is meant for the in-window menu bar; without resetting it,
+    // the window keeps an empty strip at the top for the native one.
+    this->ui->menuBar->setMinimumHeight(0);
+#endif
+    // Fallback for screens too small for the whole form: let the content scroll instead of
+    // forcing the window off-screen. On common screens the form fits and no scroll bar shows.
     QScrollArea *scrollArea = new QScrollArea(this);
     scrollArea->setWidgetResizable(true);
     scrollArea->setFrameShape(QFrame::NoFrame);
     scrollArea->setWidget(this->takeCentralWidget());
     this->setCentralWidget(scrollArea);
-    fitToScreen();
     MainWindow::s_textEdit = this->get_logwindow();
     connect(this->ui->actionjson, &QAction::triggered, this, &MainWindow::on_actionjson_triggered);
     connect(this->ui->actionSettings, &QAction::triggered, this, &MainWindow::on_actionSettings_triggered);
@@ -72,6 +83,8 @@ MainWindow::MainWindow(QWidget *parent) :
     this->ui->oopRangeTableView->verticalHeader()->setMinimumSectionSize(1);
     this->ui->oopRangeTableView->horizontalHeader()->setMinimumSectionSize(1);
     this->ui->tabWidget->hide();
+    // Last, so that the form's natural size reflects its final contents.
+    fitToScreen();
 }
 
 QSTextEdit * MainWindow::get_logwindow(){
@@ -108,7 +121,22 @@ void MainWindow::fitToScreen()
     // resize() excludes the native title bar, so reserve room for it.
     int titleBarHeight = this->style()->pixelMetric(QStyle::PM_TitleBarHeight);
     QSize bound(available.width(), available.height() - titleBarHeight);
-    this->resize(this->size().boundedTo(bound));
+    QSize size = this->size();
+    // Open no taller than the form needs: extra height only spreads its rows apart.
+    QScrollArea *scrollArea = qobject_cast<QScrollArea *>(this->centralWidget());
+    if(scrollArea != NULL && scrollArea->widget() != NULL){
+        // Nested layouts cache their sizes from before the range text tabs were hidden;
+        // activate() refreshes them, as showing the window would.
+        if(scrollArea->widget()->layout() != NULL){
+            scrollArea->widget()->layout()->activate();
+        }
+        int natural = scrollArea->widget()->sizeHint().height();
+        if(!this->menuBar()->isNativeMenuBar()){
+            natural += this->menuBar()->sizeHint().height();
+        }
+        size.setHeight(qMin(size.height(), natural));
+    }
+    this->resize(size.boundedTo(bound));
     this->move(available.x() + (available.width() - this->width()) / 2,
                available.y() + (available.height() - this->height() - titleBarHeight) / 2);
 }
