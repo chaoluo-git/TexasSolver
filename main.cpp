@@ -31,8 +31,9 @@ void myMessageOutput(QtMsgType type, const QMessageLogContext &context, const QS
         // redundant check, could be removed, or the
         // upper if statement could be removed
         if(MainWindow::s_textEdit != 0){
+            // Called from worker threads too: only queue the message (log_with_signal
+            // uses a queued connection); QWidget::update() is not thread-safe.
             MainWindow::s_textEdit->log_with_signal(msg);
-            MainWindow::s_textEdit->update();
         }
     }
 }

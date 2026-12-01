@@ -551,6 +551,22 @@ p, li { white-space: pre-wrap; }
         <source> Gb</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="mainwindow.cpp" line="121"/>
+        <location filename="mainwindow.cpp" line="611"/>
+        <source>Another task is still running. Please wait for it to finish, or stop the solver first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="mainwindow.cpp" line="136"/>
+        <source>Result windows were closed because the game tree or solver is being replaced.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="mainwindow.cpp" line="619"/>
+        <source>The solver is still starting. Please try again in a moment.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -683,6 +699,52 @@ p, li { white-space: pre-wrap; }
         <source>save failed, file cannot be open</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="802"/>
+        <source>Maximum iterations reached.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="829"/>
+        <source>Speed: %1 it/s, elapsed: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="833"/>
+        <location filename="src/solver/PCfrSolver.cpp" line="879"/>
+        <source>, peak memory: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="845"/>
+        <source>Target exploitability reached.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="850"/>
+        <source>Stopped by user.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="875"/>
+        <source>Summary: %1 iterations, total time %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="877"/>
+        <source>, exploitability %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/runtime/PokerSolver.cpp" line="107"/>
+        <source>Please build tree first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/runtime/PokerSolver.cpp" line="152"/>
+        <source>Nothing to save yet. Please solve first.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QSolverJob</name>
@@ -754,6 +816,21 @@ p, li { white-space: pre-wrap; }
     <message>
         <location filename="src/runtime/qsolverjob.cpp" line="148"/>
         <source>build tree finished</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/runtime/qsolverjob.cpp" line="83"/>
+        <source>Nothing to save yet. Please solve first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/runtime/qsolverjob.cpp" line="106"/>
+        <source>No solving in progress.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="src/runtime/qsolverjob.cpp" line="121"/>
+        <source>Please build tree first.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

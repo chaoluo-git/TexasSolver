@@ -17,6 +17,7 @@
 #include "include/tools/utils.h"
 #include <queue>
 #include <optional>
+#include <atomic>
 /*
 template<typename T>
 class ThreadsafeQueue {
@@ -139,7 +140,11 @@ private:
     float accuracy;
     bool use_isomorphism;
     int use_halffloats;
-    bool nowstop = false;
+    // Written by the GUI thread (stop()), polled by the solving thread at iteration boundaries.
+    std::atomic<bool> nowstop{false};
+    // Set once every trainable has been created (after the first iteration). Until then solver
+    // threads assign ActionNode trainables, so get_strategy()/get_evs() (GUI thread) must not read them.
+    std::atomic<bool> trainables_ready{false};
 
     const vector<PrivateCards>& playerHands(int player);
     vector<vector<float>> getReachProbs();

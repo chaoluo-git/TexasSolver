@@ -48,8 +48,10 @@ private:
     RoughStrategyViewerModel * roughStrategyViewerModel;
     RoughStrategyItemDelegate * roughStrategyItemDelegate;
     vector<Card> cards;
+    QString lastRefreshError;
     void process_treeclick(TreeItem* treeitem);
     void process_board(TreeItem* treeitem);
+    bool refreshStrategy();
 public slots:
     void item_expanded(const QModelIndex& index);
     void item_clicked(const QModelIndex& index);

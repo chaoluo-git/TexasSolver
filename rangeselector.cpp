@@ -1,5 +1,6 @@
 ﻿#include "rangeselector.h"
 #include "ui_rangeselector.h"
+#include "include/ui/userfolders.h"
 
 RangeSelector::RangeSelector(QTextEdit* rangeEdit,QWidget *parent,QSolverJob::Mode mode) :
     QDialog(parent),
@@ -32,12 +33,8 @@ RangeSelector::RangeSelector(QTextEdit* rangeEdit,QWidget *parent,QSolverJob::Mo
     QStringList filters;
     filters << "*.txt";
     qFileSystemModel = new QFileSystemModel(this);
-    QDir filedir = QDir::current().filePath("ranges");
+    QDir filedir = QDir(userFilesFolder("ranges"));
     qFileSystemModel->setRootPath(filedir.path());
-#ifdef Q_OS_MAC
-    filedir = QDir("");
-    qFileSystemModel->setRootPath(filedir.path());
-#endif
     qFileSystemModel->setNameFilters(filters);
     qFileSystemModel->setFilter(QDir::AllDirs | QDir::AllEntries |QDir::NoDotAndDotDot);
     this->ui->rangeFilesTreeView->setModel(this->qFileSystemModel);
@@ -146,8 +143,13 @@ void RangeSelector::on_textEdit_textChanged()
 void RangeSelector::on_exportRangeButton_clicked()
 {
     QString range_text = this->ui->textEdit->toPlainText();
+#ifdef Q_OS_MAC
+    const QString default_file = userFilesFolder("ranges") + "/output_range.txt";
+#else
+    const QString default_file = QDir::current().filePath("ranges/output_range.txt");
+#endif
     QString fileName = QFileDialog::getSaveFileName(this, tr("Save Range"),
-                               QDir::current().filePath("ranges/output_range.txt"),
+                               default_file,
                                tr("Text file (*.txt)"));
     if(fileName.isNull())return;
     setlocale(LC_ALL,"");
@@ -195,10 +197,15 @@ void RangeSelector::import_range(QString fileName){
 
 void RangeSelector::on_importRangeButton_clicked()
 {
+#ifdef Q_OS_MAC
+    const QString start_dir = userFilesFolder("ranges");
+#else
+    const QString start_dir = QDir::currentPath();
+#endif
     QString fileName =  QFileDialog::getOpenFileName(
               this,
               tr("Open range file"),
-              QDir::currentPath(),
+              start_dir,
               tr("Text files (*.txt)"));
     this->import_range(fileName);
 }
@@ -214,7 +221,7 @@ void RangeSelector::item_clicked(const QModelIndex& index){
 
 void RangeSelector::on_openRangeFolderButton_clicked()
 {
-    QDesktopServices::openUrl( QUrl::fromLocalFile(QDir::current().filePath("ranges")) );
+    QDesktopServices::openUrl( QUrl::fromLocalFile(userFilesFolder("ranges")) );
 }
 
 void RangeSelector::onExpanded(const QModelIndex& index){

@@ -571,6 +571,22 @@ p, li { white-space: pre-wrap; }
         <source> Mb , which is </source>
         <translation type="vanished"> Mb , 大约是 </translation>
     </message>
+    <message>
+        <location filename="mainwindow.cpp" line="121"/>
+        <location filename="mainwindow.cpp" line="611"/>
+        <source>Another task is still running. Please wait for it to finish, or stop the solver first.</source>
+        <translation>另一个任务仍在运行，请等待其完成，或先停止求解。</translation>
+    </message>
+    <message>
+        <location filename="mainwindow.cpp" line="136"/>
+        <source>Result windows were closed because the game tree or solver is being replaced.</source>
+        <translation>游戏树或求解器即将被替换，已关闭结果窗口。</translation>
+    </message>
+    <message>
+        <location filename="mainwindow.cpp" line="619"/>
+        <source>The solver is still starting. Please try again in a moment.</source>
+        <translation>求解器仍在启动，请稍后再试。</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -703,6 +719,52 @@ p, li { white-space: pre-wrap; }
         <source>save failed, file cannot be open</source>
         <translation>保存失败，文件无法打开</translation>
     </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="802"/>
+        <source>Maximum iterations reached.</source>
+        <translation>已达到最大迭代次数。</translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="829"/>
+        <source>Speed: %1 it/s, elapsed: %2</source>
+        <translation>速度: %1 轮/秒, 总用时: %2</translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="833"/>
+        <location filename="src/solver/PCfrSolver.cpp" line="879"/>
+        <source>, peak memory: %1</source>
+        <translation>, 峰值内存: %1</translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="845"/>
+        <source>Target exploitability reached.</source>
+        <translation>已达到目标剥削度。</translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="850"/>
+        <source>Stopped by user.</source>
+        <translation>已按用户要求停止。</translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="875"/>
+        <source>Summary: %1 iterations, total time %2</source>
+        <translation>汇总: 共迭代 %1 轮, 总用时 %2</translation>
+    </message>
+    <message>
+        <location filename="src/solver/PCfrSolver.cpp" line="877"/>
+        <source>, exploitability %1%</source>
+        <translation>, 剥削度 %1%</translation>
+    </message>
+    <message>
+        <location filename="src/runtime/PokerSolver.cpp" line="107"/>
+        <source>Please build tree first.</source>
+        <translation>请先建树.</translation>
+    </message>
+    <message>
+        <location filename="src/runtime/PokerSolver.cpp" line="152"/>
+        <source>Nothing to save yet. Please solve first.</source>
+        <translation>还没有可保存的结果，请先求解。</translation>
+    </message>
 </context>
 <context>
     <name>QSolverJob</name>
@@ -775,6 +837,21 @@ p, li { white-space: pre-wrap; }
         <location filename="src/runtime/qsolverjob.cpp" line="148"/>
         <source>build tree finished</source>
         <translation>构建游戏树完成</translation>
+    </message>
+    <message>
+        <location filename="src/runtime/qsolverjob.cpp" line="83"/>
+        <source>Nothing to save yet. Please solve first.</source>
+        <translation>还没有可保存的结果，请先求解。</translation>
+    </message>
+    <message>
+        <location filename="src/runtime/qsolverjob.cpp" line="106"/>
+        <source>No solving in progress.</source>
+        <translation>当前没有正在进行的求解。</translation>
+    </message>
+    <message>
+        <location filename="src/runtime/qsolverjob.cpp" line="121"/>
+        <source>Please build tree first.</source>
+        <translation>请先建树.</translation>
     </message>
 </context>
 <context>

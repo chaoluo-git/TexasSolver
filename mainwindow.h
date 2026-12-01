@@ -61,6 +61,8 @@ private slots:
 private:
     void clear_all_params();
     void fitToScreen();
+    bool ensureJobIdle();
+    void closeResultWindows();
     Ui::MainWindow *ui = NULL;
     QSolverJob* qSolverJob = NULL;
     QFileSystemModel * qFileSystemModel = NULL;

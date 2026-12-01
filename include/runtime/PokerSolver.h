@@ -7,6 +7,7 @@
 
 #include <string>
 #include <vector>
+#include <memory>
 #include "include/compairer/Dic5Compairer.h"
 #include "include/tools/PrivateRangeConverter.h"
 #include "include/solver/CfrSolver.h"
@@ -47,13 +48,16 @@ public:
             int threads
             );
     void stop();
+    // Frees the game tree and the solver (with its strategies).
+    void release_game();
     long long estimate_tree_memory(QString range1,QString range2,QString board);
     vector<PrivateCards> player1Range;
     vector<PrivateCards> player2Range;
     void dump_strategy(QString dump_file,int dump_rounds);
     shared_ptr<GameTree> get_game_tree(){return this->game_tree;};
     Deck* get_deck(){return &this->deck;}
-    shared_ptr<Solver> get_solver(){return this->solver;}
+    // The solver is replaced by the solving thread while the GUI thread may read it.
+    shared_ptr<Solver> get_solver(){return std::atomic_load(&this->solver);}
 private:
     shared_ptr<Dic5Compairer> compairer;
     Deck deck;

@@ -187,7 +187,7 @@ void StrategyExplorer::on_turnCardBox_currentIndexChanged(int index)
 {
     if(this->cards.size() > 0 && index < this->cards.size()){
         this->tableStrategyModel->setTrunCard(this->cards[index]);
-        this->tableStrategyModel->updateStrategyData();
+        this->refreshStrategy();
         // TODO this somehow cause bugs, crashes, why?
         //this->roughStrategyViewerModel->onchanged();
         //this->ui->roughStrategyView->viewport()->update();
@@ -201,7 +201,7 @@ void StrategyExplorer::on_riverCardBox_currentIndexChanged(int index)
 {
     if(this->cards.size() > 0  && index < this->cards.size()){
         this->tableStrategyModel->setRiverCard(this->cards[index]);
-        this->tableStrategyModel->updateStrategyData();
+        this->refreshStrategy();
         //this->roughStrategyViewerModel->onchanged();
         //this->ui->roughStrategyView->viewport()->update();
         this->process_board(this->tableStrategyModel->treeItem);
@@ -210,9 +210,33 @@ void StrategyExplorer::on_riverCardBox_currentIndexChanged(int index)
     this->ui->detailView->viewport()->update();
 }
 
-void StrategyExplorer::update_second(){
-    if(this->cards.size() > 0){
+bool StrategyExplorer::refreshStrategy(){
+    // Exceptions must not escape Qt slots (Qt aborts the application).
+    try{
         this->tableStrategyModel->updateStrategyData();
+        this->lastRefreshError.clear();
+        return true;
+    }
+    catch (const std::exception& error)
+    {
+        // The timer retries every second; report each distinct error once.
+        const QString message = QString::fromUtf8(error.what());
+        if(message != this->lastRefreshError){
+            this->lastRefreshError = message;
+            qDebug().noquote() << tr("Encountering error:");
+            qDebug().noquote() << message << "\n";
+        }
+        return false;
+    }
+}
+
+void StrategyExplorer::update_second(){
+    // Closed windows wait for deferred deletion; building trees, saving and loading
+    // replace or walk the tree, so only refresh while idle or solving.
+    if(!this->isVisible()) return;
+    if(this->qSolverJob->isRunning() && this->qSolverJob->current_mission != QSolverJob::MissionType::SOLVING) return;
+    if(this->cards.size() > 0){
+        if(!this->refreshStrategy()) return;
         this->roughStrategyViewerModel->onchanged();
         this->ui->roughStrategyView->viewport()->update();
         this->process_board(this->tableStrategyModel->treeItem);

@@ -73,6 +73,25 @@ fix_deps() {
 }
 fix_deps
 
+# Homebrew bottles target the macOS they were built on, so bundled libraries can need a
+# newer macOS than the app's own deployment target (Info.plist says 10.13). Advertise the
+# highest requirement so that older systems refuse to open the app with a clear message
+# instead of failing in dyld.
+min_macos() {
+    # Read the whole output (no early exit) so otool never gets SIGPIPE under pipefail.
+    otool -l "$1" | awk '/LC_BUILD_VERSION/ {b = 1} b && $1 == "minos" && m == "" {m = $2}
+                         /LC_VERSION_MIN_MACOSX/ {v = 1} v && $1 == "version" && m == "" {m = $2}
+                         END {if (m != "") print m}'
+}
+MIN_MACOS="$(find "$APP/Contents" -type f \( -name '*.dylib' -o -perm -u+x \) -exec sh -c 'file -b "$1" | grep -q Mach-O' _ {} \; -print |
+    while IFS= read -r bin; do min_macos "$bin"; done | sort -V | tail -n 1)"
+if [ -n "$MIN_MACOS" ]; then
+    PLIST="$APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $MIN_MACOS" "$PLIST" 2>/dev/null ||
+        /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string $MIN_MACOS" "$PLIST"
+    echo "LSMinimumSystemVersion: $MIN_MACOS"
+fi
+
 # Modifying binaries invalidates signatures; re-sign ad-hoc so Apple Silicon can launch it.
 codesign --force --deep -s - "$APP"
 codesign --verify --deep --strict "$APP"

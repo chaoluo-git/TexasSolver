@@ -5,6 +5,8 @@
 #include <include/solver/BestResponse.h>
 #include "include/solver/PCfrSolver.h"
 #include "include/tools/VectorPool.h"
+#include "include/runtime/processstats.h"
+#include <chrono>
 #include <QtCore>
 #include <QObject>
 #include <QTranslator>
@@ -78,7 +80,8 @@ PCfrSolver::PCfrSolver(shared_ptr<GameTree> tree, vector<PrivateCards> range1, v
         }
     }
     this->debug = debug;
-    this->print_interval = print_interval;
+    // An interval of 0 (e.g. an empty GUI field) would divide by zero in train() and actionUtility().
+    this->print_interval = print_interval > 0 ? print_interval : 1;
     this->monteCarolAlg = monteCarolAlg;
     this->accuracy = accuracy;
     if(num_threads == -1){
@@ -816,10 +819,14 @@ void PCfrSolver::purnTree() {
 }
 
 void PCfrSolver::stop() {
-    this->nowstop = true;
+    this->nowstop.store(true);
 }
 
 void PCfrSolver::train() {
+    // Drop stop requests made while no solve was running, so they cannot end this solve early.
+    this->nowstop.store(false);
+    const auto solve_start = std::chrono::steady_clock::now();
+    const int print_interval = this->print_interval;
 
     vector<vector<PrivateCards>> player_privates(this->player_number);
     player_privates[0] = pcm.getPreflopCards(0);
@@ -838,6 +845,14 @@ void PCfrSolver::train() {
 
     uint64_t begintime = timeSinceEpochMillisec();
     uint64_t endtime = timeSinceEpochMillisec();
+    // Progress statistics. The iteration rate covers the iterations since the
+    // previous progress line and excludes the exploitability evaluations.
+    auto rate_start = std::chrono::steady_clock::now();
+    int rate_start_iteration = 0;
+    int iterations_done = 0;
+    bool has_exploitability = false;
+    float last_exploitability = 0;
+    QString finish_reason = QObject::tr("Maximum iterations reached.");
 
     for(int i = 0;i < this->iteration_number;i++){
         for(int player_id = 0;player_id < this->player_number;player_id ++) {
@@ -852,12 +867,27 @@ void PCfrSolver::train() {
                 }
             }
         }
-        if( (i % this->print_interval == 0 && i != 0 && i >= this->warmup) || this->nowstop) {
+        iterations_done = i + 1;
+        this->trainables_ready.store(true);
+        const bool stop_requested = this->nowstop.load();
+        if( (i % print_interval == 0 && i != 0 && i >= this->warmup) || stop_requested) {
             endtime = timeSinceEpochMillisec();
             long time_ms = endtime - begintime;
+            const double rate_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - rate_start).count();
+            const double rate = rate_seconds > 0 ? (iterations_done - rate_start_iteration) / rate_seconds : 0;
             qDebug().noquote() << "-------------------";
             float expliotibility = br.printExploitability(tree->getRoot(), i + 1, tree->getRoot()->getPot(), initial_board_long);
             qDebug().noquote() << QObject::tr("time used: ") << float(time_ms) / 1000 << QObject::tr(" second.");
+            has_exploitability = true;
+            last_exploitability = expliotibility;
+            QString progress = QObject::tr("Speed: %1 it/s, elapsed: %2").arg(
+                        formatIterationRate(rate),
+                        formatElapsedTime(std::chrono::duration<double>(std::chrono::steady_clock::now() - solve_start).count()));
+            const long long peak_memory = processPeakMemoryBytes();
+            if(peak_memory > 0) progress += QObject::tr(", peak memory: %1").arg(formatMemorySize(peak_memory));
+            qDebug().noquote() << progress;
+            rate_start = std::chrono::steady_clock::now();
+            rate_start_iteration = iterations_done;
             if(!this->logfile.empty()){
                 json jo;
                 jo["iteration"] = i;
@@ -866,15 +896,18 @@ void PCfrSolver::train() {
                 fileWriter << jo << endl;
             }
             if(expliotibility <= this->accuracy){
+                finish_reason = QObject::tr("Target exploitability reached.");
                 break;
             }
-            if(this->nowstop){
-                this->nowstop = false;
+            if(stop_requested || this->nowstop.load()){
+                this->nowstop.store(false);
+                finish_reason = QObject::tr("Stopped by user.");
                 break;
             }
             //begintime = timeSinceEpochMillisec();
         }
     }
+    qDebug().noquote() << finish_reason;
 
     qDebug().noquote() << QObject::tr("collecting statics");
     this->collecting_statics = true;
@@ -891,7 +924,15 @@ void PCfrSolver::train() {
     }
     this->collecting_statics = false;
     this->statics_collected = true;
+    this->trainables_ready.store(true);
     qDebug().noquote() << QObject::tr("statics collected");
+
+    QString summary = QObject::tr("Summary: %1 iterations, total time %2").arg(iterations_done).arg(
+                formatElapsedTime(std::chrono::duration<double>(std::chrono::steady_clock::now() - solve_start).count()));
+    if(has_exploitability) summary += QObject::tr(", exploitability %1%").arg(last_exploitability);
+    const long long peak_memory = processPeakMemoryBytes();
+    if(peak_memory > 0) summary += QObject::tr(", peak memory: %1").arg(formatMemorySize(peak_memory));
+    qDebug().noquote() << summary;
 
     if(!this->logfile.empty()) {
         fileWriter.flush();
@@ -1109,7 +1150,11 @@ vector<vector<vector<float>>> PCfrSolver::get_strategy(shared_ptr<ActionNode> no
         }
         deal = new_deal;
     }
-    shared_ptr<Trainable> trainable = node->getTrainable(deal,true,this->use_halffloats);
+    // Read-only access: never create trainables from the GUI thread. A missing one means
+    // "not solved (yet)" and yields empty entries, which the strategy views skip.
+    if(!this->trainables_ready.load()) return ret_strategy;
+    shared_ptr<Trainable> trainable = node->getTrainable(deal,false);
+    if(trainable == nullptr) return ret_strategy;
     json retjson = trainable->dump_strategy(false);;
 
     for(vector<int> one_exchange:exchange_color_list){
@@ -1193,7 +1238,10 @@ vector<vector<vector<float>>> PCfrSolver::get_evs(shared_ptr<ActionNode> node,ve
         }
         deal = new_deal;
     }
-    shared_ptr<Trainable> trainable = node->getTrainable(deal,true,this->use_halffloats);
+    // Read-only access, see get_strategy().
+    if(!this->trainables_ready.load()) return ret_evs;
+    shared_ptr<Trainable> trainable = node->getTrainable(deal,false);
+    if(trainable == nullptr) return ret_evs;
     json retjson = trainable->dump_evs();
 
     for(vector<int> one_exchange:exchange_color_list){

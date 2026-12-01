@@ -35,12 +35,18 @@ isEmpty(LIBOMP_PREFIX): LIBOMP_PREFIX = /usr/local
 QMAKE_CXXFLAGS += -Xpreprocessor -fopenmp -I$$LIBOMP_PREFIX/include
 LIBS += -L$$LIBOMP_PREFIX/lib -lomp
 ICON = imgs/texassolver_logo.icns
+# Keeps the system awake and out of App Nap while solving (NSProcessInfo activity).
+OBJECTIVE_SOURCES += src/runtime/activityguard_mac.mm
+LIBS += -framework Foundation
 }
 
 win32: {
 QMAKE_CXXFLAGS+= -openmp
 QMAKE_LFLAGS +=  -openmp
 RC_ICONS = imgs/texassolver_logo.ico
+# Peak memory for the progress log (GetProcessMemoryInfo).
+SOURCES += src/runtime/processstats_win.cpp
+LIBS += -lpsapi
 }
 
 win64: {
@@ -144,7 +150,10 @@ HEADERS += \
     include/tools/lookup8.h \
     include/tools/PrivateRangeConverter.h \
     include/tools/progressbar.h \
+    include/tools/VectorPool.h \
     include/runtime/PokerSolver.h \
+    include/runtime/activityguard.h \
+    include/runtime/processstats.h \
     include/trainable/CfrPlusTrainable.h \
     include/trainable/DiscountedCfrTrainable.h \
     include/trainable/Trainable.h \
@@ -186,6 +195,7 @@ HEADERS += \
     boardselector.h \
     include/ui/boardselectortablemodel.h \
     include/ui/boardselectortabledelegate.h \
+    include/ui/userfolders.h \
     settingeditor.h
 
 FORMS += \

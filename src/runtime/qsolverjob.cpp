@@ -1,4 +1,6 @@
 ﻿#include "include/runtime/qsolverjob.h"
+#include "include/runtime/activityguard.h"
+#include <memory>
 
 
 using namespace std;
@@ -20,6 +22,15 @@ PokerSolver* QSolverJob::get_solver(){
 void QSolverJob::run()
 {
     //QDebugStream qout(qDebug().noquote(), this->textEdit);
+    // Keep macOS from throttling (App Nap) or idle-sleeping during long missions.
+    std::unique_ptr<ActivityGuard> activity;
+    if(this->current_mission == MissionType::SOLVING){
+        activity.reset(new ActivityGuard("TexasSolver: solving"));
+    }else if(this->current_mission == MissionType::BUILDTREE){
+        activity.reset(new ActivityGuard("TexasSolver: building game tree"));
+    }else if(this->current_mission == MissionType::SAVING){
+        activity.reset(new ActivityGuard("TexasSolver: saving strategy"));
+    }
     try{
         if(this->current_mission == MissionType::SOLVING){
             this->solving();
@@ -33,7 +44,8 @@ void QSolverJob::run()
             throw runtime_error("unsupported mission type");
         }
     }
-    catch (const runtime_error& error)
+    // std::exception also covers bad_alloc and json errors, which would otherwise terminate the app.
+    catch (const std::exception& error)
     {
         qDebug().noquote() << tr("Encountering error:");//.toStdString() << endl;
         qDebug().noquote() << error.what() << "\n";
@@ -67,6 +79,10 @@ void QSolverJob::loading(){
 
 
 void QSolverJob::saving(){
+    if(this->get_solver()->get_solver() == nullptr){
+        qDebug().noquote() << tr("Nothing to save yet. Please solve first.");
+        return;
+    }
     qDebug().noquote() << tr("Saving json file..");//.toStdString() << std::endl;
 
     QSettings setting("TexasSolver", "Setting");
@@ -86,6 +102,10 @@ void QSolverJob::saving(){
 }
 
 void QSolverJob::stop(){
+    if(!this->isRunning() || this->current_mission != MissionType::SOLVING){
+        qDebug().noquote() << tr("No solving in progress.");
+        return;
+    }
     qDebug().noquote() << tr("Trying to stop solver.");
     if(this->mode == Mode::HOLDEM){
         this->ps_holdem.stop();
@@ -95,8 +115,12 @@ void QSolverJob::stop(){
 }
 
 void QSolverJob::solving(){
-    // TODO  为什么ui上多次求解会积累memory？哪里leak了？
-    // TODO  为什么有时候会莫名闪退？
+    // The previous solve's tree and solver used to stay alive until the next solve
+    // started; PokerSolver now frees them when a tree is built or a solve starts.
+    if(this->get_solver()->get_game_tree() == nullptr){
+        qDebug().noquote() << tr("Please build tree first.");
+        return;
+    }
     qDebug().noquote() << tr("Start Solving..");//.toStdString() << std::endl;
 
     if(this->mode == Mode::HOLDEM){
@@ -145,9 +169,12 @@ long long QSolverJob::estimate_tree_memory(QString range1,QString range2,QString
 
 void QSolverJob::build_tree(){
     qDebug().noquote() << tr("building tree..");//.toStdString() << endl;
+    // Only the current mode's results can be viewed or saved; free the other mode's tree and solver.
     if(this->mode == Mode::HOLDEM){
+        ps_shortdeck.release_game();
         ps_holdem.build_game_tree(oop_commit,ip_commit,current_round,raise_limit,small_blind,big_blind,stack,*gtbs.get(),allin_threshold);
     }else if(this->mode == Mode::SHORTDECK){
+        ps_holdem.release_game();
         ps_shortdeck.build_game_tree(oop_commit,ip_commit,current_round,raise_limit,small_blind,big_blind,stack,*gtbs.get(),allin_threshold);
     }
     qDebug().noquote() << tr("build tree finished");//.toStdString() << endl;

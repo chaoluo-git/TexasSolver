@@ -31,6 +31,8 @@ void PokerSolver::build_game_tree(
         GameTreeBuildingSettings buildingSettings,
         float allin_threshold
 ){
+    // The previous solver belongs to the previous tree: free both before building the new one.
+    this->release_game();
     shared_ptr<GameTree> game_tree = make_shared<GameTree>(
             this->deck,
             oop_commit,
@@ -62,9 +64,17 @@ vector<PrivateCards> noDuplicateRange(const vector<PrivateCards> &private_range,
 }
 
 void PokerSolver::stop(){
-    if(this->solver != nullptr){
-        this->solver->stop();
+    shared_ptr<Solver> current_solver = std::atomic_load(&this->solver);
+    if(current_solver != nullptr){
+        current_solver->stop();
     }
+}
+
+void PokerSolver::release_game(){
+    std::atomic_store(&this->solver, shared_ptr<Solver>());
+    this->game_tree = nullptr;
+    this->player1Range.clear();
+    this->player2Range.clear();
 }
 
 long long PokerSolver::estimate_tree_memory(QString range1,QString range2,QString board){
@@ -90,6 +100,12 @@ long long PokerSolver::estimate_tree_memory(QString range1,QString range2,QStrin
 
 void PokerSolver::train(string p1_range, string p2_range, string boards, string log_file, int iteration_number,
                         int print_interval, string algorithm,int warmup,float accuracy,bool use_isomorphism, int use_halffloats, int threads) {
+    // Free the previous solver (and its caches) before creating the new one. Until the
+    // new solver is published below, readers such as the result window see no solver.
+    std::atomic_store(&this->solver, shared_ptr<Solver>());
+    if(this->game_tree == nullptr){
+        throw runtime_error(QObject::tr("Please build tree first.").toStdString());
+    }
     string player1RangeStr = p1_range;
     string player2RangeStr = p2_range;
 
@@ -107,7 +123,7 @@ void PokerSolver::train(string p1_range, string p2_range, string boards, string 
     this->player2Range = noDuplicateRange(range2,initial_board_long);
 
     string logfile_name = log_file;
-    this->solver = make_shared<PCfrSolver>(
+    shared_ptr<Solver> new_solver = make_shared<PCfrSolver>(
             game_tree
             , range1
             , range2
@@ -126,14 +142,19 @@ void PokerSolver::train(string p1_range, string p2_range, string boards, string 
             , use_halffloats
             , threads
     );
-    this->solver->train();
+    std::atomic_store(&this->solver, new_solver);
+    new_solver->train();
 }
 
 void PokerSolver::dump_strategy(QString dump_file,int dump_rounds) {
+    shared_ptr<Solver> current_solver = std::atomic_load(&this->solver);
+    if(current_solver == nullptr){
+        throw runtime_error(QObject::tr("Nothing to save yet. Please solve first.").toStdString());
+    }
     //locale &loc=locale::global(locale(locale(),"",LC_CTYPE));
     setlocale(LC_ALL,"");
 
-    json dump_json = this->solver->dumps(false,dump_rounds);
+    json dump_json = current_solver->dumps(false,dump_rounds);
     //QFile ofile( QString::fromStdString(dump_file));
     ofstream fileWriter;
     fileWriter.open(dump_file.toLocal8Bit());

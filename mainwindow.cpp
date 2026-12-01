@@ -8,6 +8,7 @@
 #include <QScrollArea>
 #include <QStyle>
 #include "include/library.h"
+#include "include/ui/userfolders.h"
 
 QSTextEdit* MainWindow::s_textEdit = 0;
 
@@ -40,12 +41,8 @@ MainWindow::MainWindow(QWidget *parent) :
     QStringList filters;
     filters << "*.txt";
     qFileSystemModel = new QFileSystemModel(this);
-    QDir filedir = QDir::current().filePath("parameters");
+    QDir filedir = QDir(userFilesFolder("parameters"));
     qFileSystemModel->setRootPath(filedir.path());
-#ifdef Q_OS_MAC
-    filedir = QDir("");
-    qFileSystemModel->setRootPath(filedir.path());
-#endif
     qFileSystemModel->setNameFilters(filters);
     qFileSystemModel->setFilter(QDir::AllDirs | QDir::AllEntries |QDir::NoDotAndDotDot);
     this->ui->parametersTreeView->setModel(this->qFileSystemModel);
@@ -83,6 +80,17 @@ QSTextEdit * MainWindow::get_logwindow(){
 
 MainWindow::~MainWindow()
 {
+    // Log from the worker thread to stderr from now on, the log widget is going away.
+    MainWindow::s_textEdit = 0;
+    // Deleting the job while it runs would free the solver under its thread (and Qt
+    // aborts when a running QThread is destroyed): stop the solver and wait. The request
+    // is repeated because a stop sent while a solve is still being set up is not seen.
+    while(qSolverJob->isRunning()){
+        if(qSolverJob->current_mission == QSolverJob::MissionType::SOLVING){
+            qSolverJob->get_solver()->stop();
+        }
+        qSolverJob->wait(200);
+    }
     delete qSolverJob;
     delete qFileSystemModel;
     delete ip_delegate;
@@ -105,9 +113,39 @@ void MainWindow::fitToScreen()
                available.y() + (available.height() - this->height() - titleBarHeight) / 2);
 }
 
+bool MainWindow::ensureJobIdle()
+{
+    // QThread::start() silently ignores a second mission, and changing the job's
+    // parameters while it runs is a data race, so refuse instead.
+    if(this->qSolverJob->isRunning()){
+        qDebug().noquote() << tr("Another task is still running. Please wait for it to finish, or stop the solver first.");
+        return false;
+    }
+    return true;
+}
+
+void MainWindow::closeResultWindows()
+{
+    // Result windows point into the current game tree and solver, which the next
+    // build or solve replaces; close them before that happens.
+    const QList<StrategyExplorer*> explorers = this->findChildren<StrategyExplorer*>();
+    for(StrategyExplorer* explorer: explorers){
+        explorer->close();
+    }
+    if(!explorers.isEmpty()){
+        qDebug().noquote() << tr("Result windows were closed because the game tree or solver is being replaced.");
+    }
+}
+
 void MainWindow::on_actionjson_triggered(){
+    if(!this->ensureJobIdle()) return;
+#ifdef Q_OS_MAC
+    const QString default_file = userFilesFolder() + "/output_strategy.json";
+#else
+    const QString default_file = "output_strategy.json";
+#endif
     QString fileName = QFileDialog::getSaveFileName(this, tr("Save File"),
-                               "output_strategy.json",
+                               default_file,
                                tr("Json file (*.json)"));
     if(fileName.isNull())return;
     this->qSolverJob->savefile = fileName;
@@ -291,10 +329,15 @@ void MainWindow::import_from_file(QString fileName){
 }
 
 void MainWindow::on_actionimport_triggered(){
+#ifdef Q_OS_MAC
+    const QString start_dir = userFilesFolder("parameters");
+#else
+    const QString start_dir = QDir::currentPath();
+#endif
     QString fileName =  QFileDialog::getOpenFileName(
               this,
               tr("Open parameters file"),
-              QDir::currentPath(),
+              start_dir,
               tr("Text files (*.txt)"));
     this->import_from_file(fileName);
     this->ui->IpRangeTableView->update();
@@ -304,8 +347,13 @@ void MainWindow::on_actionimport_triggered(){
 }
 
 void MainWindow::on_actionexport_triggered(){
+#ifdef Q_OS_MAC
+    const QString default_file = userFilesFolder("parameters") + "/output_parameters.txt";
+#else
+    const QString default_file = "parameters/output_parameters.txt";
+#endif
     QString fileName = QFileDialog::getSaveFileName(this, tr("Save Parameters"),
-                               "parameters/output_parameters.txt",
+                               default_file,
                                tr("Text file (*.txt)"));
     if(fileName.isNull())return;
     QString output_text = "";
@@ -437,6 +485,8 @@ void MainWindow::on_ip_range(QString range_text){
 
 void MainWindow::on_buttomSolve_clicked()
 {   
+    if(!this->ensureJobIdle()) return;
+    this->closeResultWindows();
     qSolverJob->max_iteration = ui->iterationText->text().toInt();
     qSolverJob->accuracy = ui->exploitabilityText->text().toFloat();
     qSolverJob->print_interval = ui->logIntervalText->text().toInt();
@@ -476,6 +526,8 @@ vector<float> sizes_convert(QString input){
 
 void MainWindow::on_buildTreeButtom_clicked()
 {
+    if(!this->ensureJobIdle()) return;
+    this->closeResultWindows();
     qSolverJob->range_ip = this->ui->ipRangeText->toPlainText().toStdString();
     qSolverJob->range_oop = this->ui->oopRangeText->toPlainText().toStdString();
     qSolverJob->board = this->ui->boardText->toPlainText().toStdString();
@@ -554,6 +606,19 @@ void MainWindow::on_copyButtom_clicked()
 
 void MainWindow::on_showResultButton_clicked()
 {
+    // Viewing while solving is supported; other missions replace the tree or solver.
+    if(this->qSolverJob->isRunning() && this->qSolverJob->current_mission != QSolverJob::MissionType::SOLVING){
+        qDebug().noquote() << tr("Another task is still running. Please wait for it to finish, or stop the solver first.");
+        return;
+    }
+    if(this->qSolverJob->get_solver()->get_game_tree() == nullptr){
+        qDebug().noquote() << tr("Please build tree first.");
+        return;
+    }
+    if(this->qSolverJob->isRunning() && this->qSolverJob->get_solver()->get_solver() == nullptr){
+        qDebug().noquote() << tr("The solver is still starting. Please try again in a moment.");
+        return;
+    }
     this->strategyExplorer = new StrategyExplorer(this,this->qSolverJob);
     strategyExplorer->setAttribute(Qt::WA_DeleteOnClose);
     strategyExplorer->show();
@@ -609,11 +674,22 @@ float iso_corh(QString board){
 
 void MainWindow::on_estimateMemoryButtom_clicked()
 {
-    long long memory_float = this->qSolverJob->estimate_tree_memory(this->ui->ipRangeText->toPlainText(),this->ui->oopRangeText->toPlainText(),this->ui->boardText->toPlainText());
+    if(!this->ensureJobIdle()) return;
+    long long memory_float = 0;
     // float32 should take 4bytes
     float corh = 1;
-    if(this->ui->useIsoCheck->isChecked()){
-        corh =iso_corh(this->ui->boardText->toPlainText());
+    // A malformed board or range throws while parsing; an exception escaping a Qt slot aborts the app.
+    try{
+        memory_float = this->qSolverJob->estimate_tree_memory(this->ui->ipRangeText->toPlainText(),this->ui->oopRangeText->toPlainText(),this->ui->boardText->toPlainText());
+        if(this->ui->useIsoCheck->isChecked()){
+            corh =iso_corh(this->ui->boardText->toPlainText());
+        }
+    }
+    catch (const std::exception& error)
+    {
+        qDebug().noquote() << QSolverJob::tr("Encountering error:");
+        qDebug().noquote() << error.what() << "\n";
+        return;
     }
     switch(this->ui->useHalfFloats_box->currentIndex()){
     case 0:
@@ -653,7 +729,7 @@ void MainWindow::on_selectBoardButton_clicked()
 
 void MainWindow::on_openParametersFolderButton_clicked()
 {
-    QDesktopServices::openUrl(QUrl::fromLocalFile(QDir::current().filePath("parameters")));
+    QDesktopServices::openUrl(QUrl::fromLocalFile(userFilesFolder("parameters")));
 }
 
 void MainWindow::item_clicked(const QModelIndex& index){

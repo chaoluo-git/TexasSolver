@@ -4,6 +4,7 @@
 For every config directory present in either side:
   * every *.json dump must be byte-identical,
   * the exploitability lines of log.txt ("Iter: ...", "... exploitability ...") must match,
+    except the end-of-solve summary line, which also carries timing and memory figures,
   * tmp_log.txt (solver JSON log) must match on its "iteration" and "exploitibility" fields.
 Timing lines and fields are ignored. Exit status 0 means everything is identical.
 
@@ -16,6 +17,7 @@ import sys
 from pathlib import Path
 
 EXPLOITABILITY = re.compile(r"Iter: |exploitability")
+SUMMARY = re.compile(r"^(Summary:|汇总:)")
 
 
 def run_dirs(root):
@@ -27,8 +29,8 @@ def run_dirs(root):
 def exploitability_lines(path):
     if not path.exists():
         return None
-    return [line.strip() for line in path.read_text(errors="replace").splitlines()
-            if EXPLOITABILITY.search(line)]
+    lines = (line.strip() for line in path.read_text(errors="replace").splitlines())
+    return [line for line in lines if EXPLOITABILITY.search(line) and not SUMMARY.match(line)]
 
 
 def solver_log(path):
