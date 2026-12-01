@@ -12,8 +12,8 @@
 class ChanceNode:public GameTreeNode {
 public:
     ChanceNode(const shared_ptr<GameTreeNode> children, GameRound round, double pot, shared_ptr<GameTreeNode>parent, const vector<Card>& cards,bool donk=false);
-    const vector<Card>& getCards();
-    shared_ptr<GameTreeNode> getChildren();
+    const vector<Card>& getCards() { return this->cards; }
+    const shared_ptr<GameTreeNode>& getChildren() { return this->children; }
     void setChildren(shared_ptr<GameTreeNode> children);
     int getPlayer();
     bool isDonk();

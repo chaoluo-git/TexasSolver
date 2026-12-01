@@ -12,14 +12,6 @@ ChanceNode::ChanceNode(const shared_ptr<GameTreeNode> children, GameTreeNode::Ga
     this->donk = donk;
 }
 
-const vector<Card>& ChanceNode::getCards() {
-    return this->cards;
-}
-
-shared_ptr<GameTreeNode> ChanceNode::getChildren() {
-    return this->children;
-}
-
 void ChanceNode::setChildren(shared_ptr<GameTreeNode> children){
     this->children = children;
 }

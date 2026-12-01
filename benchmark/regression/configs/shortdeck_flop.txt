@@ -1,0 +1,32 @@
+set_pot 10
+set_effective_stack 60
+set_board Ks,Th,7h
+set_range_oop AA,KK,QQ,JJ,TT,99,88,AK,AQ,AJs,ATs,KQ,KJs,QJs,JTs,T9s,98s,87s
+set_range_ip JJ,TT,99,88,77,66,AQs,AJs,ATs,A9s,KQs,KJs,KTs,QJs,QTs,JTs,J9s,T9s,98s,87s,76s
+set_bet_sizes oop,flop,bet,50
+set_bet_sizes oop,flop,raise,100
+set_bet_sizes oop,flop,allin
+set_bet_sizes ip,flop,bet,50
+set_bet_sizes ip,flop,raise,100
+set_bet_sizes ip,flop,allin
+set_bet_sizes oop,turn,bet,75
+set_bet_sizes oop,turn,raise,100
+set_bet_sizes ip,turn,bet,75
+set_bet_sizes ip,turn,raise,100
+set_bet_sizes oop,river,bet,75
+set_bet_sizes oop,river,raise,100
+set_bet_sizes oop,river,allin
+set_bet_sizes ip,river,bet,75
+set_bet_sizes ip,river,raise,100
+set_bet_sizes ip,river,allin
+set_allin_threshold 0.67
+build_tree
+set_thread_num 8
+set_accuracy 0
+set_max_iteration 20
+set_print_interval 5
+set_use_isomorphism 1
+start_solve
+set_dump_rounds 2
+dump_result output_result.json
+dump_evs output_evs.json

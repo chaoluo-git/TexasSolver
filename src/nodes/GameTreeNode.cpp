@@ -37,14 +37,6 @@ void GameTreeNode::setParent(shared_ptr<GameTreeNode>parent) {
     this->parent = parent;
 }
 
-GameTreeNode::GameRound GameTreeNode::getRound() {
-    return this->round;
-}
-
-double GameTreeNode::getPot() {
-    return this->pot;
-}
-
 void GameTreeNode::printHistory() {
     //GameTreeNode::printNodeHistory(this);
 }

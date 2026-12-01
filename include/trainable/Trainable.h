@@ -4,6 +4,7 @@
 
 #ifndef TEXASSOLVER_TRAINABLE_H
 #define TEXASSOLVER_TRAINABLE_H
+#include <algorithm>
 #include <vector>
 #include "include/json.hpp"
 using namespace std;
@@ -17,6 +18,11 @@ public:
     };
     virtual const vector<float> getAverageStrategy() = 0;
     virtual const vector<float> getcurrentStrategy() = 0;
+    // Writes the values of getcurrentStrategy() to strategy[0, actions * hands) without allocating.
+    virtual void computeCurrentStrategy(float* strategy) {
+        const vector<float> current_strategy = this->getcurrentStrategy();
+        std::copy(current_strategy.begin(), current_strategy.end(), strategy);
+    }
     virtual void updateRegrets(const vector<float>& regrets,int iteration_number,const vector<float>& reach_probs) = 0;
     virtual void setEv(const vector<float>& evs) = 0;
     virtual void copyStrategy(shared_ptr<Trainable> other_trainable) = 0;

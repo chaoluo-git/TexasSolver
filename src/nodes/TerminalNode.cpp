@@ -14,10 +14,6 @@ TerminalNode::TerminalNode(vector<double> payoffs, int winner, GameTreeNode::Gam
     this->winner = winner;
 }
 
-vector<double> TerminalNode::get_payoffs() {
-    return this->payoffs;
-}
-
 GameTreeNode::GameTreeNodeType TerminalNode::getType() {
     return TERMINAL;
 }

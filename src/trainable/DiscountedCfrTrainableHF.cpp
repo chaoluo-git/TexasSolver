@@ -59,10 +59,15 @@ void DiscountedCfrTrainableHF::copyStrategy(shared_ptr<Trainable> other_trainabl
 const vector<float> DiscountedCfrTrainableHF::getcurrentStrategyNoCache() {
     vector<float> current_strategy;
     current_strategy = vector<float>(this->action_number * this->card_number);
-    // calculate r_plus_sum on the fly, store r_plus as floats locally
-    vector<float> r_plus_sum = vector<float>(this->r_plus.size());
-    vector<float> r_plus = vector<float>(this->r_plus.size());
-    fill(r_plus_sum.begin(),r_plus_sum.end(),0);
+    this->computeCurrentStrategy(current_strategy.data());
+    return current_strategy;
+}
+
+void DiscountedCfrTrainableHF::computeCurrentStrategy(float* current_strategy) {
+    // calculate r_plus_sum on the fly; current_strategy holds r_plus converted to float
+    // (exact) until it is overwritten by the strategy below
+    vector<float> r_plus_sum = vector<float>(this->card_number);
+    float* r_plus = current_strategy;
     for (int action_id = 0;action_id < action_number;action_id ++) {
         for(int private_id = 0;private_id < this->card_number;private_id ++){
             int index = action_id * this->card_number + private_id;
@@ -85,7 +90,6 @@ const vector<float> DiscountedCfrTrainableHF::getcurrentStrategyNoCache() {
 #endif
         }
     }
-    return current_strategy;
 }
 
 void DiscountedCfrTrainableHF::setEv(const vector<float>& evs){
@@ -102,9 +106,8 @@ void DiscountedCfrTrainableHF::updateRegrets(const vector<float>& regrets, int i
     auto alpha_coef = pow(iteration_number, this->alpha);
     alpha_coef = alpha_coef / (1 + alpha_coef);
 
-    vector<float> r_plus_sum = vector<float>(this->r_plus.size());
+    vector<float> r_plus_sum = vector<float>(this->card_number);
     vector<float> r_plus = vector<float>(this->r_plus.size());
-    fill(r_plus_sum.begin(),r_plus_sum.end(),0);
     for (int action_id = 0;action_id < action_number;action_id ++) {
         for(int private_id = 0;private_id < this->card_number;private_id ++){
             int index = action_id * this->card_number + private_id;

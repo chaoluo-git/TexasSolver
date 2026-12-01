@@ -12,7 +12,7 @@ class TerminalNode:public GameTreeNode  {
 public:
     TerminalNode();
     TerminalNode(vector<double> payoffs,int winner,GameTreeNode::GameRound round,double pot,shared_ptr<GameTreeNode> parent);
-    vector<double> get_payoffs();
+    const vector<double>& get_payoffs() { return this->payoffs; }
 
 private:
     GameTreeNodeType getType() override;

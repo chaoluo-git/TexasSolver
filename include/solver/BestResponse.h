@@ -49,13 +49,19 @@ public:
     float getBestReponseEv(shared_ptr<GameTreeNode> node, int player,vector<vector<float>> reach_probs, uint64_t initialBoard,int deal);
 
 private:
-    vector<float> bestResponse(shared_ptr<GameTreeNode> node, int player, const vector<vector<float>>& reach_probs, uint64_t board,int deal);
-    vector<float> chanceBestReponse(shared_ptr<ChanceNode> node, int player, const vector<vector<float>>& reach_probs, uint64_t current_board,int deal);
-    vector<float> actionBestResponse(shared_ptr<ActionNode> node, int player, const vector<vector<float>>& reach_probs, uint64_t board,int deal);
-    vector<float> terminalBestReponse(shared_ptr<TerminalNode> node, int player, const vector<vector<float>>& reach_probs, uint64_t board,int deal);
-    vector<float> showdownBestResponse(shared_ptr<ShowdownNode> node, int player, const vector<vector<float>>& reach_probs,uint64_t board,int deal);
+    // Raw node pointers: the tree is shared by all threads (see PCfrSolver::cfr).
+    vector<float> bestResponse(GameTreeNode* node, int player, const vector<vector<float>>& reach_probs, uint64_t board,int deal);
+    vector<float> chanceBestReponse(ChanceNode* node, int player, const vector<vector<float>>& reach_probs, uint64_t current_board,int deal);
+    vector<float> actionBestResponse(ActionNode* node, int player, const vector<vector<float>>& reach_probs, uint64_t board,int deal);
+    vector<float> terminalBestReponse(TerminalNode* node, int player, const vector<vector<float>>& reach_probs, uint64_t board,int deal);
+    vector<float> showdownBestResponse(ShowdownNode* node, int player, const vector<vector<float>>& reach_probs,uint64_t board,int deal);
     int color_iso_offset[52 * 52 * 2][4];
     GameTreeNode::GameRound split_round;
+    // Precomputed per player (see PCfrSolver): hand board masks, index of the same hand in the
+    // opponent's range and the exchange_color permutations of private_combos.
+    vector<uint64_t> hand_board_longs[2];
+    vector<int> same_hand_index[2];
+    vector<int> color_permutations[2][4][4];
 };
 
 

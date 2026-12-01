@@ -29,20 +29,23 @@ bool DiscountedCfrTrainable::isAllZeros(const vector<float>& input_array) {
 const vector<float> DiscountedCfrTrainable::getAverageStrategy() {
     vector<float> average_strategy;
     average_strategy = vector<float>(this->action_number * this->card_number);
-    for (int private_id = 0; private_id < this->card_number; private_id++) {
-        float r_plus_sum = 0;
-        for (int action_id = 0; action_id < action_number; action_id++) {
-            int index = action_id * this->card_number + private_id;
-            r_plus_sum += this->cum_r_plus[index];
+    // Hands are the inner loop so that the loops vectorize; every hand still sums its actions
+    // in action order and the normalization is the same division as before.
+    vector<float> r_plus_sum(this->card_number,0);
+    for (int action_id = 0; action_id < action_number; action_id++) {
+        const float* action_cum_r_plus = this->cum_r_plus.data() + action_id * this->card_number;
+        for (int private_id = 0; private_id < this->card_number; private_id++) {
+            r_plus_sum[private_id] += action_cum_r_plus[private_id];
         }
+    }
 
-        for (int action_id = 0; action_id < action_number; action_id++) {
-            int index = action_id * this->card_number + private_id;
-            if(r_plus_sum) {
-                average_strategy[index] = this->cum_r_plus[index] / r_plus_sum;
-            }else{
-                average_strategy[index] = 1.0 / this->action_number;
-            }
+    const float uniform = 1.0 / this->action_number;
+    for (int action_id = 0; action_id < action_number; action_id++) {
+        const float* action_cum_r_plus = this->cum_r_plus.data() + action_id * this->card_number;
+        float* action_average_strategy = average_strategy.data() + action_id * this->card_number;
+        for (int private_id = 0; private_id < this->card_number; private_id++) {
+            float average = action_cum_r_plus[private_id] / r_plus_sum[private_id];
+            action_average_strategy[private_id] = r_plus_sum[private_id] != 0 ? average : uniform;
         }
     }
     return average_strategy;
@@ -61,24 +64,24 @@ void DiscountedCfrTrainable::copyStrategy(shared_ptr<Trainable> other_trainable)
 const vector<float> DiscountedCfrTrainable::getcurrentStrategyNoCache() {
     vector<float> current_strategy;
     current_strategy = vector<float>(this->action_number * this->card_number);
+    this->computeCurrentStrategy(current_strategy.data());
+    return current_strategy;
+}
+
+void DiscountedCfrTrainable::computeCurrentStrategy(float* current_strategy) {
     if(this->r_plus_sum.empty()){
-        fill(current_strategy.begin(),current_strategy.end(),1.0 / this->action_number);
+        fill(current_strategy,current_strategy + this->action_number * this->card_number,1.0 / this->action_number);
     }else {
+        const float uniform = 1.0 / (this->action_number);
+        const float* r_plus_sum = this->r_plus_sum.data();
         for (int action_id = 0; action_id < action_number; action_id++) {
+            const float* action_r_plus = this->r_plus.data() + action_id * this->card_number;
+            float* action_strategy = current_strategy + action_id * this->card_number;
             for (int private_id = 0; private_id < this->card_number; private_id++) {
-                int index = action_id * this->card_number + private_id;
-                if(this->r_plus_sum[private_id] != 0) {
-                    current_strategy[index] = max(float(0.0),this->r_plus[index]) / this->r_plus_sum[private_id];
-                }else{
-                    current_strategy[index] = 1.0 / (this->action_number);
-                }
-#ifdef DEBUG
-                if(this->r_plus[index] != this->r_plus[index]) throw runtime_error("nan found");
-#endif
+                action_strategy[private_id] = strategyOf(action_r_plus[private_id], r_plus_sum[private_id], uniform);
             }
         }
     }
-    return current_strategy;
 }
 
 void DiscountedCfrTrainable::setEv(const vector<float>& evs){
@@ -98,33 +101,39 @@ void DiscountedCfrTrainable::updateRegrets(const vector<float>& regrets, int ite
     //Arrays.fill(this.r_plus_sum,0);
     fill(r_plus_sum.begin(),r_plus_sum.end(),0);
     //fill(cum_r_plus_sum.begin(),cum_r_plus_sum.end(),0);
+    float* r_plus_sum = this->r_plus_sum.data();
     for (int action_id = 0;action_id < action_number;action_id ++) {
+        const float* action_regrets = regrets.data() + action_id * this->card_number;
+        float* action_r_plus = this->r_plus.data() + action_id * this->card_number;
         for(int private_id = 0;private_id < this->card_number;private_id ++){
-            int index = action_id * this->card_number + private_id;
-            float one_reg = regrets[index];
+            float one_reg = action_regrets[private_id];
 
             // 更新 R+
-            this->r_plus[index] = one_reg + this->r_plus[index];
-            if(this->r_plus[index] > 0){
-                this->r_plus[index] *= alpha_coef;
+            float one_r_plus = one_reg + action_r_plus[private_id];
+            if(one_r_plus > 0){
+                one_r_plus *= alpha_coef;
             }else{
-                this->r_plus[index] *= beta;
+                one_r_plus *= beta;
             }
+            action_r_plus[private_id] = one_r_plus;
 
-            this->r_plus_sum[private_id] += max(float(0.0),this->r_plus[index]);
+            r_plus_sum[private_id] += max(float(0.0),one_r_plus);
 
             // 更新累计策略
             // this.cum_r_plus[index] += this.r_plus[index] * iteration_number;
             // this.cum_r_plus_sum[private_id] += this.cum_r_plus[index];
         }
     }
-    vector<float> current_strategy = this->getcurrentStrategyNoCache();
+    // The new current strategy is computed on the fly (same values as getcurrentStrategyNoCache()).
+    const float uniform = 1.0 / (this->action_number);
     float strategy_coef = pow(((float)iteration_number / (iteration_number + 1)),gamma);
     for (int action_id = 0;action_id < action_number;action_id ++) {
+        const float* action_r_plus = this->r_plus.data() + action_id * this->card_number;
+        float* action_cum_r_plus = this->cum_r_plus.data() + action_id * this->card_number;
         for(int private_id = 0;private_id < this->card_number;private_id ++) {
-            int index = action_id * this->card_number + private_id;
-            this->cum_r_plus[index] *= this->theta;
-            this->cum_r_plus[index] += current_strategy[index] * strategy_coef;// * reach_probs[private_id];
+            float current_strategy = strategyOf(action_r_plus[private_id], r_plus_sum[private_id], uniform);
+            action_cum_r_plus[private_id] *= this->theta;
+            action_cum_r_plus[private_id] += current_strategy * strategy_coef;// * reach_probs[private_id];
             //this->cum_r_plus_sum[private_id] += this->cum_r_plus[index] ;
         }
     }

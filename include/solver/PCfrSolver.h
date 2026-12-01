@@ -100,6 +100,17 @@ public:
     vector<vector<vector<float>>> get_evs(shared_ptr<ActionNode> node,vector<Card> chance_cards) override;
 private:
     vector<vector<PrivateCards>> ranges;
+    // Per player and hand index: board mask of the hand and index of the same hand in the
+    // opponent's range (-1 if absent). Precomputed for the hot paths.
+    vector<uint64_t> hand_board_longs[2];
+    vector<int> same_hand_index[2];
+    // Per player: indices of the hands holding each card, in range order (CSR layout: the hands
+    // of card c are card_hand_indices[card_hand_offsets[c] .. card_hand_offsets[c + 1])).
+    vector<int> card_hand_offsets[2];
+    vector<int> card_hand_indices[2];
+    // Per player: value permutation equivalent to exchange_color(values, range, suit1, suit2),
+    // i.e. exchanged[i] = values[color_permutations[player][suit1][suit2][i]].
+    vector<int> color_permutations[2][4][4];
     vector<PrivateCards> range1;
     vector<PrivateCards> range2;
     vector<int> initial_board;
@@ -134,12 +145,15 @@ private:
     vector<vector<float>> getReachProbs();
     static vector<PrivateCards> noDuplicateRange(const vector<PrivateCards>& private_range,uint64_t board_long);
     void setTrainable(shared_ptr<GameTreeNode> root);
-    vector<float> cfr(int player, shared_ptr<GameTreeNode> node, const vector<float>& reach_probs, int iter, uint64_t current_board,int deal);
+    // The tree is shared by all threads: the recursion uses raw node pointers so that it does not
+    // touch the shared_ptr reference counts of shared nodes.
+    vector<float> cfr(int player, const shared_ptr<GameTreeNode>& node, const vector<float>& reach_probs, int iter, uint64_t current_board,int deal);
+    vector<float> cfr(int player, GameTreeNode* node, const vector<float>& reach_probs, int iter, uint64_t current_board,int deal);
     vector<int> getAllAbstractionDeal(int deal);
-    vector<float> chanceUtility(int player,shared_ptr<ChanceNode> node,const vector<float>& reach_probs,int iter,uint64_t current_boardi,int deal);
-    vector<float> showdownUtility(int player,shared_ptr<ShowdownNode> node,const vector<float>& reach_probs,int iter,uint64_t current_board,int deal);
-    vector<float> actionUtility(int player,shared_ptr<ActionNode> node,const vector<float>& reach_probs,int iter,uint64_t current_board,int deal);
-    vector<float> terminalUtility(int player,shared_ptr<TerminalNode> node,const vector<float>& reach_prob,int iter,uint64_t current_board,int deal);
+    vector<float> chanceUtility(int player,ChanceNode* node,const vector<float>& reach_probs,int iter,uint64_t current_boardi,int deal);
+    vector<float> showdownUtility(int player,ShowdownNode* node,const vector<float>& reach_probs,int iter,uint64_t current_board,int deal);
+    vector<float> actionUtility(int player,ActionNode* node,const vector<float>& reach_probs,int iter,uint64_t current_board,int deal);
+    vector<float> terminalUtility(int player,TerminalNode* node,const vector<float>& reach_prob,int iter,uint64_t current_board,int deal);
     void findGameSpecificIsomorphisms();
     void purnTree();
     void exchangeRange(json& strategy,int rank1,int rank2,shared_ptr<ActionNode> one_node);

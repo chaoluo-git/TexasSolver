@@ -56,9 +56,13 @@ void DiscountedCfrTrainableSF::copyStrategy(shared_ptr<Trainable> other_trainabl
 const vector<float> DiscountedCfrTrainableSF::getcurrentStrategyNoCache() {
     vector<float> current_strategy;
     current_strategy = vector<float>(this->action_number * this->card_number);
-    // calculate r_plus_sum on the fly, store r_plus as floats locally
-    vector<float> r_plus_sum = vector<float>(this->r_plus.size());
-    fill(r_plus_sum.begin(),r_plus_sum.end(),0);
+    this->computeCurrentStrategy(current_strategy.data());
+    return current_strategy;
+}
+
+void DiscountedCfrTrainableSF::computeCurrentStrategy(float* current_strategy) {
+    // calculate r_plus_sum on the fly
+    vector<float> r_plus_sum = vector<float>(this->card_number);
     for (int action_id = 0;action_id < action_number;action_id ++) {
         for(int private_id = 0;private_id < this->card_number;private_id ++){
             int index = action_id * this->card_number + private_id;
@@ -79,7 +83,6 @@ const vector<float> DiscountedCfrTrainableSF::getcurrentStrategyNoCache() {
 #endif
         }
     }
-    return current_strategy;
 }
 
 void DiscountedCfrTrainableSF::setEv(const vector<float>& evs){
@@ -96,8 +99,7 @@ void DiscountedCfrTrainableSF::updateRegrets(const vector<float>& regrets, int i
     auto alpha_coef = pow(iteration_number, this->alpha);
     alpha_coef = alpha_coef / (1 + alpha_coef);
 
-    vector<float> r_plus_sum = vector<float>(this->r_plus.size());
-    fill(r_plus_sum.begin(),r_plus_sum.end(),0);
+    vector<float> r_plus_sum = vector<float>(this->card_number);
     for (int action_id = 0;action_id < action_number;action_id ++) {
         for(int private_id = 0;private_id < this->card_number;private_id ++){
             int index = action_id * this->card_number + private_id;

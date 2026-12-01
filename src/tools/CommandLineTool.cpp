@@ -89,6 +89,52 @@ void split(const string& s, char c,
     }
 }
 
+// Collects Solver::get_evs() of every action node above max_depth chance levels,
+// keyed by the path of actions and dealt cards from the root.
+static void collect_evs(Solver& solver, const shared_ptr<GameTreeNode>& node, vector<Card>& chance_cards,
+                        uint64_t board_long, const string& path, int depth, int max_depth, json& out) {
+    if(depth >= max_depth) return;
+    if(node->getType() == GameTreeNode::ACTION) {
+        shared_ptr<ActionNode> action_node = std::static_pointer_cast<ActionNode>(node);
+        vector<vector<vector<float>>> evs = solver.get_evs(action_node, chance_cards);
+        json& node_evs = out[path];
+        for(int card1 = 0;card1 < 52;card1 ++) {
+            for(int card2 = 0;card2 < 52;card2 ++) {
+                if(!evs[card1][card2].empty())
+                    node_evs[Card::intCard2Str(card1) + Card::intCard2Str(card2)] = evs[card1][card2];
+            }
+        }
+        vector<GameActions>& actions = action_node->getActions();
+        for(std::size_t i = 0;i < actions.size();i ++) {
+            collect_evs(solver, action_node->getChildrens()[i], chance_cards, board_long,
+                        path + "/" + actions[i].toString(), depth, max_depth, out);
+        }
+    }else if(node->getType() == GameTreeNode::CHANCE) {
+        shared_ptr<ChanceNode> chance_node = std::static_pointer_cast<ChanceNode>(node);
+        for(Card one_card : chance_node->getCards()) {
+            uint64_t card_long = Card::boardInt2long(one_card.getCardInt());
+            if(Card::boardsHasIntercept(card_long, board_long)) continue;
+            chance_cards.push_back(one_card);
+            collect_evs(solver, chance_node->getChildren(), chance_cards, board_long | card_long,
+                        path + "/" + one_card.toString(), depth + 1, max_depth, out);
+            chance_cards.pop_back();
+        }
+    }
+}
+
+// Writes the per-hand action EVs (as shown by the GUI) for the first dump_rounds streets.
+void CommandLineTool::dump_evs(const string& output_file) {
+    shared_ptr<Solver> solver = this->ps.get_solver();
+    if(solver == nullptr) throw runtime_error("dump_evs: nothing solved yet, run start_solve first");
+    uint64_t board_long = Card::boardCards2long(string_split(this->board, ','));
+    json evs;
+    vector<Card> chance_cards;
+    collect_evs(*solver, this->ps.get_game_tree()->getRoot(), chance_cards, board_long, "begin", 0, this->dump_rounds, evs);
+    ofstream fileWriter(output_file);
+    if(fileWriter.fail()) throw runtime_error(tfm::format("dump_evs: cannot open %s", output_file));
+    fileWriter << evs;
+}
+
 
 void CommandLineTool::processCommand(string input) {
     vector<string> contents;
@@ -152,6 +198,8 @@ void CommandLineTool::processCommand(string input) {
         this->max_iteration = stoi(paramstr);
     }else if(command == "set_use_isomorphism"){
         this->use_isomorphism = stoi(paramstr);
+    }else if(command == "set_use_halffloats"){
+        this->use_halffloats = stoi(paramstr);
     }else if(command == "set_print_interval"){
         this->print_interval = stoi(paramstr);
     }else if(command == "start_solve"){
@@ -167,12 +215,14 @@ void CommandLineTool::processCommand(string input) {
                 -1,
                 this->accuracy,
                 this->use_isomorphism,
-                0, // TODO: enable half float option for command line tool
+                this->use_halffloats,
                 this->thread_number
         );
     }else if(command == "dump_result"){
         string output_file = paramstr;
         this->ps.dump_strategy(QString::fromStdString(output_file),this->dump_rounds);
+    }else if(command == "dump_evs"){
+        this->dump_evs(paramstr);
     }else if(command == "set_dump_rounds"){
         this->dump_rounds = stoi(paramstr);
     }else{

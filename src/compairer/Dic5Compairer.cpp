@@ -285,6 +285,30 @@ int Dic5Compairer::get_rank(vector<int> private_hand, vector<int> public_board) 
 }
 
 int Dic5Compairer::get_rank(uint64_t private_hand, uint64_t public_board) {
+    // Fast path without temporary vectors for disjoint, valid card sets: like getRank(), the
+    // result is the minimum rank over all 5-card subsets of the private and public cards.
+    int private_count = 0, board_count = 0, card_count = 0;
+    int cards[52];
+    for(int card = 0;card < 52;card ++){
+        uint64_t card_bit = uint64_t(1) << card;
+        if(private_hand & card_bit) private_count ++;
+        if(public_board & card_bit) board_count ++;
+        if((private_hand | public_board) & card_bit) cards[card_count ++] = card;
+    }
+    if((private_hand & public_board) == 0 && (private_hand >> 52) == 0 && (public_board >> 52) == 0
+       && private_count >= 1 && private_count <= 7 && board_count >= 1 && board_count <= 7) {
+        int min_rank = numeric_limits<int>::max();
+        for(int a = 0;a < card_count;a ++)
+            for(int b = a + 1;b < card_count;b ++)
+                for(int c = b + 1;c < card_count;c ++)
+                    for(int d = c + 1;d < card_count;d ++)
+                        for(int e = d + 1;e < card_count;e ++) {
+                            uint64_t comb_uint64 = (uint64_t(1) << cards[a]) | (uint64_t(1) << cards[b])
+                                    | (uint64_t(1) << cards[c]) | (uint64_t(1) << cards[d]) | (uint64_t(1) << cards[e]);
+                            min_rank = min(this->fcs[comb_uint64],min_rank);
+                        }
+        return min_rank;
+    }
     return this->get_rank(Card::long2board(private_hand),Card::long2board(public_board));
 }
 

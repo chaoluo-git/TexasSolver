@@ -39,6 +39,8 @@ public:
 
     const vector<float> getcurrentStrategy() override;
 
+    void computeCurrentStrategy(float* strategy) override;
+
     void updateRegrets(const vector<float>& regrets, int iteration_number, const vector<float>& reach_probs) override;
 
     void setEv(const vector<float>& evs) override;

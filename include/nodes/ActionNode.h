@@ -17,10 +17,10 @@ class ActionNode :public GameTreeNode {
 public:
     ActionNode(vector<GameActions> actions, vector<shared_ptr<GameTreeNode>> childrens, int player, GameRound round,double pot,shared_ptr<GameTreeNode> parent);
     ~ActionNode();
-    vector<GameActions>& getActions();
-    vector<shared_ptr<GameTreeNode>>& getChildrens();
-    int getPlayer();
-    shared_ptr<Trainable> getTrainable(int i,bool create_on_site=true,int use_halffloats=0);
+    vector<GameActions>& getActions() { return this->actions; }
+    vector<shared_ptr<GameTreeNode>>& getChildrens() { return this->childrens; }
+    int getPlayer() { return this->player; }
+    const shared_ptr<Trainable>& getTrainable(int i,bool create_on_site=true,int use_halffloats=0);
     void setTrainable(vector<shared_ptr<Trainable>> trainable,vector<PrivateCards>* player_privates);
     vector<PrivateCards>* player_privates;
 

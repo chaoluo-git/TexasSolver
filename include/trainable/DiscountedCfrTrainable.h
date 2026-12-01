@@ -36,6 +36,8 @@ public:
 
     const vector<float> getcurrentStrategy() override;
 
+    void computeCurrentStrategy(float* strategy) override;
+
     void updateRegrets(const vector<float>& regrets, int iteration_number, const vector<float>& reach_probs) override;
 
     void setEv(const vector<float>& evs) override;
@@ -49,6 +51,14 @@ public:
 private:
 
     const vector<float> getcurrentStrategyNoCache();
+
+    // Regret matching for one entry: r_plus_sum != 0 ? max(0, r_plus) / r_plus_sum : uniform.
+    // The division is done unconditionally (its result is discarded when r_plus_sum == 0) so
+    // that the loops vectorize; IEEE division gives the same result in vector and scalar form.
+    static inline float strategyOf(float r_plus, float r_plus_sum, float uniform) {
+        float strategy = max(float(0.0), r_plus) / r_plus_sum;
+        return r_plus_sum != 0 ? strategy : uniform;
+    }
 
     TrainableType get_type() override;
 

@@ -44,8 +44,8 @@ public:
     static int gameRound2int(GameRound gameRound);
     shared_ptr<GameTreeNode> getParent();
     void setParent(shared_ptr<GameTreeNode> parent);
-    GameRound getRound();
-    double getPot();
+    GameRound getRound() { return this->round; }
+    double getPot() { return this->pot; }
     void printHistory();
     string toString();
     static void printNodeHistory(GameTreeNode* node);

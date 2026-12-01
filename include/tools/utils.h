@@ -14,18 +14,17 @@
 #include <include/nodes/ChanceNode.h>
 #include <include/nodes/TerminalNode.h>
 #include <include/nodes/ShowdownNode.h>
+#include <utility>
 
-template <typename T>
-void exchange_color(vector<T>& value,vector<PrivateCards> range,int rank1,int rank2){
-#ifdef DEBUG
-    if(value.size() != range.size()) throw runtime_error("size problem");
-    if(rank1 >= rank2) throw runtime_error("rank value problem");
-#endif
-    if(value.empty())return;
-    vector<int> self_ind = vector<int>(value.size());
-    int privateint2ind[52 * 52 * 2] = {0};
+// Swaps that exchange_color() performs on a value vector of `range` when suits rank1 and rank2
+// are exchanged. They depend only on the hole cards, so callers on hot paths compute them once
+// and replay them with apply_color_swaps(); the result is identical to exchange_color().
+inline vector<pair<int,int>> exchange_color_swaps(const vector<PrivateCards>& range,int rank1,int rank2){
+    vector<pair<int,int>> swaps;
+    vector<int> self_ind = vector<int>(range.size());
+    vector<int> privateint2ind(52 * 52 * 2,0);
     for(std::size_t i = 0;i < range.size();i ++){
-        PrivateCards& pc = range[i];
+        const PrivateCards& pc = range[i];
         int card1 = pc.card1;
         int card2 = pc.card2;
         if(card1 > card2){
@@ -52,16 +51,38 @@ void exchange_color(vector<T>& value,vector<PrivateCards> range,int rank1,int ra
     for(std::size_t i = 0;i < range.size();i ++) {
         if(self_ind[i] == -1) continue;
         std::size_t ind = privateint2ind[self_ind[i]];
-        //cout << range[i].toString() << " ";
-        //cout << range[ind].toString() << endl;
         if(ind != i){
             self_ind[ind] = -1;
-            T tmp = value[i];
-            value[i] = value[ind];
-            value[ind] = tmp;
+            swaps.emplace_back(i,ind);
         }
     }
-    //throw runtime_error("exiting...here...");
+    return swaps;
+}
+
+template <typename T>
+void apply_color_swaps(vector<T>& value,const vector<pair<int,int>>& swaps){
+    if(value.empty())return;
+    for(const pair<int,int>& one_swap:swaps){
+        std::swap(value[one_swap.first],value[one_swap.second]);
+    }
+}
+
+// Index form of exchange_color(): exchanged[i] == value[permutation[i]].
+inline vector<int> exchange_color_permutation(const vector<PrivateCards>& range,int rank1,int rank2){
+    vector<int> permutation(range.size());
+    for(std::size_t i = 0;i < permutation.size();i ++) permutation[i] = i;
+    apply_color_swaps(permutation,exchange_color_swaps(range,rank1,rank2));
+    return permutation;
+}
+
+template <typename T>
+void exchange_color(vector<T>& value,const vector<PrivateCards>& range,int rank1,int rank2){
+#ifdef DEBUG
+    if(value.size() != range.size()) throw runtime_error("size problem");
+    if(rank1 >= rank2) throw runtime_error("rank value problem");
+#endif
+    if(value.empty())return;
+    apply_color_swaps(value,exchange_color_swaps(range,rank1,rank2));
 }
 
 #endif //BINDSOLVER_UTILS_H

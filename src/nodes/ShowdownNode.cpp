@@ -25,11 +25,10 @@ double ShowdownNode::get_payoffs(ShowdownNode::ShowDownResult result, int winner
     }
 }
 
-vector<double> ShowdownNode::get_payoffs(ShowdownNode::ShowDownResult result, int winner) {
+const vector<double>& ShowdownNode::get_payoffs(ShowdownNode::ShowDownResult result, int winner) {
     if(result == ShowDownResult::NOTTIE){
         if(winner == -1) throw runtime_error("winner == -1 in tie");
-        vector<double> retval = player_payoffs[winner];
-        return retval;
+        return player_payoffs[winner];
     }else{
         // if the showdown is a tie
         if(winner != -1) throw runtime_error("winner != -1 in not tie");

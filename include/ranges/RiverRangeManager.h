@@ -12,17 +12,20 @@
 #include <mutex>
 #include <memory>
 
+// Caches, per player and board, the player's hands that do not touch the board, sorted by
+// decreasing hand rank value (weakest hand first). Safe for concurrent use: lookups of cached
+// boards are lock-free, a board is evaluated outside the lock and the first insert wins.
 class RiverRangeManager {
 public:
     RiverRangeManager();
     RiverRangeManager(shared_ptr<Compairer> handEvaluator);
-    const vector<RiverCombs>& getRiverCombos(int player, const vector<PrivateCards>& riverCombos, const vector<int>& board);
-    const vector<RiverCombs>& getRiverCombos(int player, const vector<PrivateCards>& riverCombos, uint64_t board_long);
+    const vector<RiverCombo>& getRiverCombos(int player, const vector<PrivateCards>& riverCombos, const vector<int>& board);
+    const vector<RiverCombo>& getRiverCombos(int player, const vector<PrivateCards>& riverCombos, uint64_t board_long);
 private:
-    unordered_map<uint64_t , vector<RiverCombs>> p1RiverRanges;
-    unordered_map<uint64_t , vector<RiverCombs>> p2RiverRanges;
+    struct Cache;
+    vector<RiverCombo> evaluate(const vector<PrivateCards>& preflopCombos, uint64_t board_long);
     shared_ptr<Compairer> handEvaluator;
-    shared_ptr<mutex> maplock;
+    shared_ptr<Cache> cache;
 };
 
 

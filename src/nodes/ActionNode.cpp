@@ -21,23 +21,11 @@ ActionNode::ActionNode(vector<GameActions> actions, vector<shared_ptr<GameTreeNo
     //cout << "ActionNode created" << endl;
 }
 
-vector<GameActions>& ActionNode::getActions() {
-    return this->actions;
-}
-
-vector<shared_ptr<GameTreeNode>>& ActionNode::getChildrens() {
-    return this->childrens;
-}
-
-int ActionNode::getPlayer() {
-    return this->player;
-}
-
 GameTreeNode::GameTreeNodeType ActionNode::getType() {
     return ACTION;
 }
 
-shared_ptr<Trainable> ActionNode::getTrainable(int i,bool create_on_site, int use_halffloats) {
+const shared_ptr<Trainable>& ActionNode::getTrainable(int i,bool create_on_site, int use_halffloats) {
     if(i > this->trainables.size()){
         throw runtime_error(tfm::format("size unacceptable %s > %s ",i,this->trainables.size()));
     }

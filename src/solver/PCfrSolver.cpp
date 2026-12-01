@@ -4,6 +4,7 @@
 
 #include <include/solver/BestResponse.h>
 #include "include/solver/PCfrSolver.h"
+#include "include/tools/VectorPool.h"
 #include <QtCore>
 #include <QObject>
 #include <QTranslator>
@@ -46,6 +47,36 @@ PCfrSolver::PCfrSolver(shared_ptr<GameTree> tree, vector<PrivateCards> range1, v
     private_cards[0] = range1;
     private_cards[1] = range2;
     pcm = PrivateCardsManager(private_cards,this->player_number,Card::boardInts2long(this->initial_board));
+    for(int player = 0;player < this->player_number;player ++){
+        const vector<PrivateCards>& player_range = this->ranges[player];
+        this->hand_board_longs[player] = vector<uint64_t>(player_range.size());
+        this->same_hand_index[player] = vector<int>(player_range.size());
+        for(std::size_t i = 0;i < player_range.size();i ++){
+            this->hand_board_longs[player][i] = Card::boardInts2long(player_range[i].get_hands());
+            this->same_hand_index[player][i] = this->pcm.indPlayer2Player(player,1 - player,i);
+        }
+        vector<int>& card_offsets = this->card_hand_offsets[player];
+        vector<int>& card_hands = this->card_hand_indices[player];
+        card_offsets = vector<int>(52 + 1,0);
+        for(const PrivateCards& one_hand : player_range){
+            card_offsets[one_hand.card1 + 1] ++;
+            card_offsets[one_hand.card2 + 1] ++;
+        }
+        for(int card = 0;card < 52;card ++) card_offsets[card + 1] += card_offsets[card];
+        card_hands = vector<int>(card_offsets[52]);
+        vector<int> card_fill(card_offsets.begin(),card_offsets.end() - 1);
+        for(std::size_t i = 0;i < player_range.size();i ++){
+            card_hands[card_fill[player_range[i].card1] ++] = i;
+            card_hands[card_fill[player_range[i].card2] ++] = i;
+        }
+        for(int suit1 = 0;suit1 < 4;suit1 ++){
+            for(int suit2 = 0;suit2 < 4;suit2 ++){
+                if(suit1 == suit2) continue;
+                this->color_permutations[player][suit1][suit2] =
+                        exchange_color_permutation(this->pcm.getPreflopCards(player),suit1,suit2);
+            }
+        }
+    }
     this->debug = debug;
     this->print_interval = print_interval;
     this->monteCarolAlg = monteCarolAlg;
@@ -205,28 +236,29 @@ vector<int> PCfrSolver::getAllAbstractionDeal(int deal){
     return all_deal;
 }
 
-vector<float> PCfrSolver::cfr(int player, shared_ptr<GameTreeNode> node, const vector<float> &reach_probs, int iter,
+vector<float> PCfrSolver::cfr(int player, const shared_ptr<GameTreeNode>& node, const vector<float> &reach_probs, int iter,
+                              uint64_t current_board,int deal) {
+    return this->cfr(player, node.get(), reach_probs, iter, current_board, deal);
+}
+
+vector<float> PCfrSolver::cfr(int player, GameTreeNode* node, const vector<float> &reach_probs, int iter,
                                     uint64_t current_board,int deal) {
     switch(node->getType()) {
         case GameTreeNode::ACTION: {
-            shared_ptr<ActionNode> action_node = std::dynamic_pointer_cast<ActionNode>(node);
-            return actionUtility(player, action_node, reach_probs, iter, current_board,deal);
+            return actionUtility(player, static_cast<ActionNode*>(node), reach_probs, iter, current_board,deal);
         }case GameTreeNode::SHOWDOWN: {
-            shared_ptr<ShowdownNode> showdown_node = std::dynamic_pointer_cast<ShowdownNode>(node);
-            return showdownUtility(player, showdown_node, reach_probs, iter, current_board,deal);
+            return showdownUtility(player, static_cast<ShowdownNode*>(node), reach_probs, iter, current_board,deal);
         }case GameTreeNode::TERMINAL: {
-            shared_ptr<TerminalNode> terminal_node = std::dynamic_pointer_cast<TerminalNode>(node);
-            return terminalUtility(player, terminal_node, reach_probs, iter, current_board,deal);
+            return terminalUtility(player, static_cast<TerminalNode*>(node), reach_probs, iter, current_board,deal);
         }case GameTreeNode::CHANCE: {
-            shared_ptr<ChanceNode> chance_node = std::dynamic_pointer_cast<ChanceNode>(node);
-            return chanceUtility(player, chance_node, reach_probs, iter, current_board,deal);
+            return chanceUtility(player, static_cast<ChanceNode*>(node), reach_probs, iter, current_board,deal);
         }default:
             throw runtime_error("node type unknown");
     }
 }
 
 vector<float>
-PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<float> &reach_probs, int iter,
+PCfrSolver::chanceUtility(int player, ChanceNode* node, const vector<float> &reach_probs, int iter,
                          uint64_t current_board,int deal) {
     vector<Card>& cards = this->deck.getCards();
     //float[] cardWeights = getCardsWeights(player,reach_probs[1 - player],current_board);
@@ -238,8 +270,7 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
     int oppo = 1 - player;
 
     //vector<float> chance_utility(reach_probs[player].size());
-    vector<float> chance_utility = vector<float>(this->ranges[player].size());
-    fill(chance_utility.begin(),chance_utility.end(),0);
+    vector<float> chance_utility = VectorPool::local().acquireZeroed(this->ranges[player].size());
 
     int random_deal = 0;
     if(this->monteCarolAlg==MonteCarolAlg::PUBLIC) {
@@ -289,7 +320,6 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
     valid_cards.reserve(node->getCards().size());
 
     for(std::size_t card = 0;card < node->getCards().size();card ++) {
-        shared_ptr<GameTreeNode> one_child = node->getChildren();
         Card *one_card = const_cast<Card *>(&(node->getCards()[card]));
         uint64_t card_long = Card::boardInt2long(one_card->getCardInt());//Card::boardCards2long(new Card[]{one_card});
         if (Card::boardsHasIntercept(card_long, current_board)) continue;
@@ -298,10 +328,14 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
         valid_cards.push_back(card);
     }
 
-    #pragma omp parallel for schedule(static)
+    GameTreeNode* one_child = node->getChildren().get();
+    const vector<uint64_t>& oppo_hand_longs = this->hand_board_longs[oppo];
+
+    // Cards are handed out dynamically because cores differ in speed (P/E cores) and load;
+    // every card only writes its own results slot, which are summed in card order below.
+    #pragma omp parallel for schedule(dynamic)
     for(std::size_t valid_ind = 0;valid_ind < valid_cards.size();valid_ind++) {
         int card = valid_cards[valid_ind];
-        shared_ptr<GameTreeNode> one_child = node->getChildren();
         Card *one_card = const_cast<Card *>(&(node->getCards()[card]));
         uint64_t card_long = Card::boardInt2long(one_card->getCardInt());//Card::boardCards2long(new Card[]{one_card});
 
@@ -316,7 +350,8 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
         vector<PrivateCards> &oppoPrivateCards = (this->ranges[1 - player]);
 
 
-        vector<float> new_reach_probs = vector<float>(oppoPrivateCards.size());
+        VectorPool& pool = VectorPool::local();
+        vector<float> new_reach_probs = pool.acquire(oppoPrivateCards.size());
 
 
 
@@ -327,9 +362,7 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
 
         int player_hand_len = this->ranges[oppo].size();
         for (int player_hand = 0; player_hand < player_hand_len; player_hand++) {
-            PrivateCards &one_private = this->ranges[oppo][player_hand];
-            uint64_t privateBoardLong = one_private.toBoardLong();
-            if (Card::boardsHasIntercept(card_long, privateBoardLong)) {
+            if (Card::boardsHasIntercept(card_long, oppo_hand_longs[player_hand])) {
                 new_reach_probs[player_hand] = 0;
                 continue;
             }
@@ -358,14 +391,17 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
             results[one_card->getNumberInDeckInt()] = vector<float>(this->ranges[player].size());
             //TaskParams taskParams = TaskParams();
         }else {
-            vector<float> child_utility = this->cfr(player, one_child, new_reach_probs, iter, new_board_long, new_deal);
-            results[one_card->getNumberInDeckInt()] = child_utility;
+            results[one_card->getNumberInDeckInt()] = this->cfr(player, one_child, new_reach_probs, iter, new_board_long, new_deal);
         }
+        pool.release(std::move(new_reach_probs));
     }
 
     for(std::size_t card = 0;card < node->getCards().size();card ++) {
         Card *one_card = const_cast<Card *>(&(node->getCards()[card]));
-        vector<float> child_utility;
+        const vector<float>* child_utility;
+        // An isomorphic card reuses the result of its representative with the two suits
+        // exchanged: exchanged[i] == child_utility[permutation[i]] (see exchange_color).
+        const int* permutation = nullptr;
         int offset = this->color_iso_offset[deal][one_card->getCardInt() % 4];
         if(offset < 0) {
             int rank1 = one_card->getCardInt() % 4;
@@ -373,25 +409,34 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
 #ifdef DEBUG
             if(rank2 < 0) throw runtime_error("rank error");
 #endif
-            child_utility = results[one_card->getNumberInDeckInt() + offset];
-            exchange_color(child_utility,this->pcm.getPreflopCards(player),rank1,rank2);
+            child_utility = &results[one_card->getNumberInDeckInt() + offset];
+            permutation = this->color_permutations[player][rank1][rank2].data();
         }else{
-            child_utility = results[one_card->getNumberInDeckInt()];
+            child_utility = &results[one_card->getNumberInDeckInt()];
         }
-        if(child_utility.empty())
+        if(child_utility->empty())
             continue;
 
 #ifdef DEBUG
-        if(child_utility.size() != chance_utility.size()) throw runtime_error("length not match");
+        if(child_utility->size() != chance_utility.size()) throw runtime_error("length not match");
 #endif
+        const float* child = child_utility->data();
+        std::size_t child_size = child_utility->size();
         if(iter > this->warmup) {
-            for (std::size_t i = 0; i < child_utility.size(); i++)
-                chance_utility[i] += child_utility[i];
+            if(permutation == nullptr) {
+                for (std::size_t i = 0; i < child_size; i++)
+                    chance_utility[i] += child[i];
+            }else{
+                for (std::size_t i = 0; i < child_size; i++)
+                    chance_utility[i] += child[permutation[i]];
+            }
         }else{
-            for (std::size_t i = 0; i < child_utility.size(); i++)
-                chance_utility[i] += child_utility[i] * multiplier[card];
+            for (std::size_t i = 0; i < child_size; i++)
+                chance_utility[i] += (permutation == nullptr ? child[i] : child[permutation[i]]) * multiplier[card];
         }
     }
+    VectorPool& pool = VectorPool::local();
+    for(vector<float>& one_result : results) pool.release(std::move(one_result));
 
 #ifdef DEBUG
     if(this->monteCarolAlg == MonteCarolAlg::PUBLIC) {
@@ -405,27 +450,20 @@ PCfrSolver::chanceUtility(int player, shared_ptr<ChanceNode> node, const vector<
 }
 
 vector<float>
-PCfrSolver::actionUtility(int player, shared_ptr<ActionNode> node, const vector<float> &reach_probs, int iter,
+PCfrSolver::actionUtility(int player, ActionNode* node, const vector<float> &reach_probs, int iter,
                          uint64_t current_board,int deal) {
     int oppo = 1 - player;
-    const vector<PrivateCards>& node_player_private_cards = this->ranges[node->getPlayer()];
+    const int node_player = node->getPlayer();
+    const vector<PrivateCards>& node_player_private_cards = this->ranges[node_player];
+    const std::size_t node_hands = node_player_private_cards.size();
 
-    vector<float> payoffs = vector<float>(this->ranges[player].size());
-    fill(payoffs.begin(),payoffs.end(),0);
+    VectorPool& pool = VectorPool::local();
+    vector<float> payoffs = pool.acquireZeroed(this->ranges[player].size());
     vector<shared_ptr<GameTreeNode>>& children =  node->getChildrens();
     vector<GameActions>& actions =  node->getActions();
+    const std::size_t action_number = actions.size();
 
-    shared_ptr<Trainable> trainable;
-
-    /*
-    if(iter <= this->warmup){
-        vector<int> deals = this->getAllAbstractionDeal(deal);
-        trainable = node->getTrainable(deals[0]);
-    }else{
-        trainable = node->getTrainable(deal);
-    }
-     */
-    trainable = node->getTrainable(deal,true,this->use_halffloats);
+    Trainable* trainable = node->getTrainable(deal,true,this->use_halffloats).get();
 
 #ifdef DEBUG
     if(trainable == nullptr){
@@ -433,53 +471,48 @@ PCfrSolver::actionUtility(int player, shared_ptr<ActionNode> node, const vector<
     }
 #endif
 
-    const vector<float> current_strategy = trainable->getcurrentStrategy();
+    vector<float> current_strategy = pool.acquire(action_number * node_hands);
+    trainable->computeCurrentStrategy(current_strategy.data());
 #ifdef DEBUG
-    if (current_strategy.size() != actions.size() * node_player_private_cards.size()) {
+    if (current_strategy.size() != action_number * node_hands) {
         node->printHistory();
         throw runtime_error(tfm::format(
                 "length not match %s - %s \n action size %s private_card size %s"
                 ,current_strategy.size()
-                ,actions.size() * node_player_private_cards.size()
-                ,actions.size()
-                ,node_player_private_cards.size()
+                ,action_number * node_hands
+                ,action_number
+                ,node_hands
         ));
     }
 #endif
 
-    //为了节省计算成本将action regret 存在一位数组而不是二维数组中，两个纬度分别是（该infoset有多少动作,该palyer有多少holecard）
-    vector<float> regrets(actions.size() * node_player_private_cards.size());
-
-    vector<vector<float>> all_action_utility(actions.size());
-    int node_player = node->getPlayer();
-
-    vector<vector<float>> results(actions.size());
-    for (std::size_t action_id = 0; action_id < actions.size(); action_id++) {
-
-        if (node_player != player) {
-            vector<float> new_reach_prob = vector<float>(reach_probs.size());
+    vector<vector<float>> results(action_number);
+    if (node_player != player) {
+        // The children are evaluated one after another, so one reach buffer serves all actions.
+        vector<float> new_reach_prob = pool.acquire(reach_probs.size());
+        for (std::size_t action_id = 0; action_id < action_number; action_id++) {
+            const float* strategy = current_strategy.data() + action_id * node_hands;
             for (std::size_t hand_id = 0; hand_id < new_reach_prob.size(); hand_id++) {
-                float strategy_prob = current_strategy[hand_id + action_id * node_player_private_cards.size()];
+                float strategy_prob = strategy[hand_id];
                 new_reach_prob[hand_id] = reach_probs[hand_id] * strategy_prob;
             }
-            //#pragma omp task shared(results,action_id)
-            results[action_id] = this->cfr(player, children[action_id], new_reach_prob, iter,
-                                           current_board,deal);
-        }else {
-            //#pragma omp task shared(results,action_id)
-            results[action_id] = this->cfr(player, children[action_id], reach_probs, iter,
+            results[action_id] = this->cfr(player, children[action_id].get(), new_reach_prob, iter,
                                            current_board,deal);
         }
-
+        pool.release(std::move(new_reach_prob));
+    }else {
+        for (std::size_t action_id = 0; action_id < action_number; action_id++) {
+            results[action_id] = this->cfr(player, children[action_id].get(), reach_probs, iter,
+                                           current_board,deal);
+        }
     }
 
-    //#pragma omp taskwait
-    for (std::size_t action_id = 0; action_id < actions.size(); action_id++) {
-        vector<float> action_utilities = results[action_id];
+    const bool own_node = (player == node_player);
+    for (std::size_t action_id = 0; action_id < action_number; action_id++) {
+        const vector<float>& action_utilities = results[action_id];
         if(action_utilities.empty()){
             continue;
         }
-        all_action_utility[action_id] = action_utilities;
 
         // cfr结果是每手牌的收益，payoffs代表的也是每手牌的收益，他们的长度理应相等
 #ifdef DEBUG
@@ -496,26 +529,31 @@ PCfrSolver::actionUtility(int player, shared_ptr<ActionNode> node, const vector<
         }
 #endif
 
-        for (std::size_t hand_id = 0; hand_id < action_utilities.size(); hand_id++) {
-            if (player == node->getPlayer()) {
-                float strategy_prob = current_strategy[hand_id + action_id * node_player_private_cards.size()];
+        if (own_node) {
+            const float* strategy = current_strategy.data() + action_id * node_hands;
+            for (std::size_t hand_id = 0; hand_id < action_utilities.size(); hand_id++) {
+                float strategy_prob = strategy[hand_id];
                 payoffs[hand_id] += strategy_prob * (action_utilities)[hand_id];
-            } else {
+            }
+        } else {
+            for (std::size_t hand_id = 0; hand_id < action_utilities.size(); hand_id++) {
                 payoffs[hand_id] += (action_utilities)[hand_id];
             }
         }
     }
 
 
-    if (player == node->getPlayer()) {
-        for (std::size_t i = 0; i < node_player_private_cards.size(); i++) {
-            //boolean regrets_all_negative = true;
-            for (std::size_t action_id = 0; action_id < actions.size(); action_id++) {
+    if (own_node) {
+        //为了节省计算成本将action regret 存在一位数组而不是二维数组中，两个纬度分别是（该infoset有多少动作,该palyer有多少holecard）
+        vector<float> regrets = pool.acquire(action_number * node_hands);
+        for (std::size_t action_id = 0; action_id < action_number; action_id++) {
+            const vector<float>& action_utilities = results[action_id];
+            float* action_regrets = regrets.data() + action_id * node_hands;
+            for (std::size_t i = 0; i < node_hands; i++) {
                 // 下面是regret计算的伪代码
                 // regret[action_id * player_hc: (action_id + 1) * player_hc]
                 //     = all_action_utilitiy[action_id] - payoff[action_id]
-                regrets[action_id * node_player_private_cards.size() + i] =
-                        (all_action_utility[action_id])[i] - payoffs[i];
+                action_regrets[i] = action_utilities[i] - payoffs[i];
             }
         }
 
@@ -545,8 +583,7 @@ PCfrSolver::actionUtility(int player, shared_ptr<ActionNode> node, const vector<
 
         if(this->collecting_statics || (iter % this->print_interval == 0)){
             float oppo_sum = 0;
-            vector<float> oppo_card_sum = vector<float> (52);
-            fill(oppo_card_sum.begin(),oppo_card_sum.end(),0);
+            float oppo_card_sum[52] = {0};
 
             const vector<PrivateCards>& oppo_hand = playerHands(oppo);
             for(std::size_t i = 0;i < oppo_hand.size();i ++){
@@ -556,12 +593,14 @@ PCfrSolver::actionUtility(int player, shared_ptr<ActionNode> node, const vector<
             }
 
             const vector<PrivateCards>& player_hand = playerHands(player);
-            vector<float> evs(actions.size() * node_player_private_cards.size(),0.0);
-            for (std::size_t action_id = 0; action_id < actions.size(); action_id++) {
-                for (std::size_t hand_id = 0; hand_id < node_player_private_cards.size(); hand_id++) {
-                    float one_ev = (all_action_utility)[action_id][hand_id];//current_strategy; //[hand_id + action_id * node_player_private_cards.size()];
+            const vector<int>& player_to_oppo = this->same_hand_index[player];
+            vector<float> evs(action_number * node_hands,0.0);
+            for (std::size_t action_id = 0; action_id < action_number; action_id++) {
+                const vector<float>& action_utilities = results[action_id];
+                for (std::size_t hand_id = 0; hand_id < node_hands; hand_id++) {
+                    float one_ev = action_utilities[hand_id];
 
-                    int oppo_same_card_ind = this->pcm.indPlayer2Player(player,oppo,hand_id);
+                    int oppo_same_card_ind = player_to_oppo[hand_id];
                     float plus_reach_prob;
 
                     const PrivateCards& one_player_hand = player_hand[hand_id];
@@ -576,20 +615,22 @@ PCfrSolver::actionUtility(int player, shared_ptr<ActionNode> node, const vector<
                         - oppo_card_sum[one_player_hand.card2]
                         + plus_reach_prob);
 
-                    evs[hand_id + action_id * node_player_private_cards.size()] = one_ev / rp_sum;
+                    evs[hand_id + action_id * node_hands] = one_ev / rp_sum;
                 }
             }
             // TODO if evs contains nan what should we do?
             trainable->setEv(evs);
         }
-
+        pool.release(std::move(regrets));
     }
+    for(vector<float>& one_result : results) pool.release(std::move(one_result));
+    pool.release(std::move(current_strategy));
     return payoffs;
 
 }
 
 vector<float>
-PCfrSolver::showdownUtility(int player, shared_ptr<ShowdownNode> node, const vector<float> &reach_probs,
+PCfrSolver::showdownUtility(int player, ShowdownNode* node, const vector<float> &reach_probs,
                            int iter, uint64_t current_board,int deal) {
     // player win时候player的收益，player lose的时候收益明显为-player_payoff
     int oppo = 1 - player;
@@ -598,81 +639,91 @@ PCfrSolver::showdownUtility(int player, shared_ptr<ShowdownNode> node, const vec
     const vector<PrivateCards>& player_private_cards = this->ranges[player];
     const vector<PrivateCards>& oppo_private_cards = this->ranges[oppo];
 
-    const vector<RiverCombs>& player_combs = this->rrm.getRiverCombos(player,player_private_cards,current_board);
-    const vector<RiverCombs>& oppo_combs = this->rrm.getRiverCombos(oppo,oppo_private_cards,current_board);
+    const vector<RiverCombo>& player_combs = this->rrm.getRiverCombos(player,player_private_cards,current_board);
+    const vector<RiverCombo>& oppo_combs = this->rrm.getRiverCombos(oppo,oppo_private_cards,current_board);
 
-    vector<float> payoffs = vector<float>(player_private_cards.size());
+    vector<float> payoffs = VectorPool::local().acquireZeroed(player_private_cards.size());
 
     float winsum = 0;
-    vector<float> card_winsum = vector<float> (52);//node->card_sum;
-    fill(card_winsum.begin(),card_winsum.end(),0);
+    float card_winsum[52] = {0};
 
     int j = 0;
     for(std::size_t i = 0;i < player_combs.size();i ++){
-        const RiverCombs& one_player_comb = player_combs[i];
+        const RiverCombo& one_player_comb = player_combs[i];
         while (j < oppo_combs.size() && one_player_comb.rank < oppo_combs[j].rank){
-            const RiverCombs& one_oppo_comb = oppo_combs[j];
+            const RiverCombo& one_oppo_comb = oppo_combs[j];
             winsum += reach_probs[one_oppo_comb.reach_prob_index];
-            card_winsum[one_oppo_comb.private_cards.card1] += reach_probs[one_oppo_comb.reach_prob_index];
-            card_winsum[one_oppo_comb.private_cards.card2] += reach_probs[one_oppo_comb.reach_prob_index];
+            card_winsum[one_oppo_comb.card1] += reach_probs[one_oppo_comb.reach_prob_index];
+            card_winsum[one_oppo_comb.card2] += reach_probs[one_oppo_comb.reach_prob_index];
             j ++;
         }
         payoffs[one_player_comb.reach_prob_index] = (winsum
-                                                     - card_winsum[one_player_comb.private_cards.card1]
-                                                     - card_winsum[one_player_comb.private_cards.card2]
+                                                     - card_winsum[one_player_comb.card1]
+                                                     - card_winsum[one_player_comb.card2]
                                                     ) * win_payoff;
     }
 
     // 计算失败时的payoff
     float losssum = 0;
-    vector<float>& card_losssum = card_winsum;
-    fill(card_losssum.begin(),card_losssum.end(),0);
+    float* card_losssum = card_winsum;
+    fill(card_losssum,card_losssum + 52,0);
 
     j = oppo_combs.size() - 1;
     for(int i = player_combs.size() - 1;i >= 0;i --){
-        const RiverCombs& one_player_comb = player_combs[i];
+        const RiverCombo& one_player_comb = player_combs[i];
         while (j >= 0 && one_player_comb.rank > oppo_combs[j].rank){
-            const RiverCombs& one_oppo_comb = oppo_combs[j];
+            const RiverCombo& one_oppo_comb = oppo_combs[j];
             losssum += reach_probs[one_oppo_comb.reach_prob_index];
-            card_losssum[one_oppo_comb.private_cards.card1] += reach_probs[one_oppo_comb.reach_prob_index];
-            card_losssum[one_oppo_comb.private_cards.card2] += reach_probs[one_oppo_comb.reach_prob_index];
+            card_losssum[one_oppo_comb.card1] += reach_probs[one_oppo_comb.reach_prob_index];
+            card_losssum[one_oppo_comb.card2] += reach_probs[one_oppo_comb.reach_prob_index];
             j --;
         }
         payoffs[one_player_comb.reach_prob_index] += (losssum
-                                                      - card_losssum[one_player_comb.private_cards.card1]
-                                                      - card_losssum[one_player_comb.private_cards.card2]
+                                                      - card_losssum[one_player_comb.card1]
+                                                      - card_losssum[one_player_comb.card2]
                                                      ) * lose_payoff;
     }
     return payoffs;
 }
 
 vector<float>
-PCfrSolver::terminalUtility(int player, shared_ptr<TerminalNode> node, const vector<float> &reach_prob, int iter,
+PCfrSolver::terminalUtility(int player, TerminalNode* node, const vector<float> &reach_prob, int iter,
                            uint64_t current_board,int deal) {
     float player_payoff = node->get_payoffs()[player];
 
     int oppo = 1 - player;
     const vector<PrivateCards>& player_hand = playerHands(player);
     const vector<PrivateCards>& oppo_hand = playerHands(oppo);
+    const vector<uint64_t>& player_hand_longs = this->hand_board_longs[player];
+    const vector<int>& player_to_oppo = this->same_hand_index[player];
 
-    vector<float> payoffs = vector<float>(this->playerHands(player).size());
+    vector<float> payoffs = VectorPool::local().acquireZeroed(this->playerHands(player).size());
 
     float oppo_sum = 0;
-    vector<float> oppo_card_sum = vector<float> (52);
-    fill(oppo_card_sum.begin(),oppo_card_sum.end(),0);
-
     for(std::size_t i = 0;i < oppo_hand.size();i ++){
-        oppo_card_sum[oppo_hand[i].card1] += reach_prob[i];
-        oppo_card_sum[oppo_hand[i].card2] += reach_prob[i];
         oppo_sum += reach_prob[i];
+    }
+
+    // Per card: sum of the reach probs of the opponent hands holding it. Every card adds its
+    // hands in range order, as one pass over the hands does, without chaining stores and loads
+    // of the same card between consecutive hands.
+    float oppo_card_sum[52];
+    const int* card_offsets = this->card_hand_offsets[oppo].data();
+    const int* card_hands = this->card_hand_indices[oppo].data();
+    for(int card = 0;card < 52;card ++){
+        float card_sum = 0;
+        for(int k = card_offsets[card];k < card_offsets[card + 1];k ++){
+            card_sum += reach_prob[card_hands[k]];
+        }
+        oppo_card_sum[card] = card_sum;
     }
 
     for(std::size_t i = 0;i < player_hand.size();i ++){
         const PrivateCards& one_player_hand = player_hand[i];
-        if(Card::boardsHasIntercept(current_board,Card::boardInts2long(one_player_hand.get_hands()))){
+        if(Card::boardsHasIntercept(current_board,player_hand_longs[i])){
             continue;
         }
-        int oppo_same_card_ind = this->pcm.indPlayer2Player(player,oppo,i);
+        int oppo_same_card_ind = player_to_oppo[i];
         float plus_reach_prob;
         if(oppo_same_card_ind == -1){
             plus_reach_prob = 0;
