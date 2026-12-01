@@ -45,6 +45,13 @@ The output is `build-mac/TexasSolverGui.app` and `build-mac/TexasSolverGui.dmg` 
 
 After install the solver, double click the application binary (TexasSolverGui.exe in windows or TexasSolverGui.app in MacOS) to run TexasSolver.
 
+## Documentation
+
+Detailed documents in Simplified Chinese:
+
+- [Usage tutorial for the macOS GUI](docs/tutorial.zh-CN.md): installation, every control of the main window, a worked example, the strategy explorer, exporting, performance tips, FAQ and the headless `texassolver-console` tool.
+- [How the solver works](docs/theory.zh-CN.md): game abstraction, information sets, Discounted CFR as implemented, exploitability, suit isomorphism (including the monotone-board fix), parallelism, comparison with an MCCFR solver, and the limits of the results.
+
 ## Console version Usage
 
 Please check [console version document](https://github.com/bupticybee/TexasSolver/tree/console#usage) for more.

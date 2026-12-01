@@ -41,6 +41,11 @@ brew install qt@5 libomp
 
 在安装solver之后，双击应用的图标 (在windows下，双击TexasSolverGui.exe；在mac下，双击 TexasSolverGui.app) 来运行TexasSolver。
 
+## 文档
+
+- [使用教程（macOS 图形界面版）](docs/tutorial.zh-CN.md)：安装、界面逐项说明、完整示例、策略浏览器、导出、性能建议、常见问题和命令行工具 `texassolver-console`。
+- [求解原理说明](docs/theory.zh-CN.md)：博弈抽象、信息集、DCFR 的实现、可剥削度、花色同构（含单色牌面的修复）、并行、与 MCCFR 求解器的对比和结果边界。
+
 ## 命令行版本使用
 
 请查看 [命令行版本文档](https://github.com/bupticybee/TexasSolver/tree/console#usage) 获取更多信息.
