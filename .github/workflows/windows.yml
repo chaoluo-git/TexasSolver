@@ -157,22 +157,48 @@ jobs:
               Where-Object { $_ -notmatch '^(set_dump_rounds|dump_result|dump_evs) ' } |
               Set-Content -LiteralPath $config
           $log = Join-Path $work 'teardown-log.txt'
+          # Control program with the thread_local pattern that VectorPool avoids on MinGW.
+          $check = Join-Path $work 'tls-teardown-check.exe'
+          & g++.exe -std=c++17 -O0 -pthread .github/scripts/tls-teardown-check.cpp -o $check
+          if ($LASTEXITCODE -ne 0) { "::error title=Thread teardown test::Could not build tls-teardown-check"; exit 1 }
+
           # Full page heap makes freed memory inaccessible, so a use after free crashes at once.
           # The GUI solves on a thread that exits afterwards; --worker-thread does the same, so
           # the thread-local data of that thread and of its OpenMP threads is torn down here.
-          $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\texassolver-console.exe'
-          New-Item -Path $ifeo -Force | Out-Null
-          New-ItemProperty -Path $ifeo -Name GlobalFlag -PropertyType DWord -Value 0x02000000 -Force | Out-Null
-          New-ItemProperty -Path $ifeo -Name PageHeapFlags -PropertyType DWord -Value 3 -Force | Out-Null
+          $ifeoRoot = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
+          $images = 'texassolver-console.exe', 'tls-teardown-check.exe'
+          foreach ($image in $images) {
+              $key = Join-Path $ifeoRoot $image
+              New-Item -Path $key -Force | Out-Null
+              New-ItemProperty -Path $key -Name GlobalFlag -PropertyType DWord -Value 0x02000000 -Force | Out-Null
+              New-ItemProperty -Path $key -Name PageHeapFlags -PropertyType DWord -Value 3 -Force | Out-Null
+          }
+          # A crash must end the process instead of waiting in an error reporting dialog.
+          foreach ($hive in 'HKCU:', 'HKLM:') {
+              $wer = "$hive\SOFTWARE\Microsoft\Windows\Windows Error Reporting"
+              if (-not (Test-Path -LiteralPath $wer)) { New-Item -Path $wer -Force | Out-Null }
+              New-ItemProperty -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 -Force | Out-Null
+          }
           try {
+              $control = Start-Process -FilePath $check -NoNewWindow -PassThru
+              $null = $control.Handle
+              if ($control.WaitForExit(120000)) { $checkCode = $control.ExitCode } else { Stop-Process -Id $control.Id -Force; $checkCode = 'timeout' }
               Push-Location -LiteralPath $work
               & $env:CONSOLE_EXE --worker-thread -i $config -r $resources *> $log
               $code = $LASTEXITCODE
               Pop-Location
           } finally {
-              Remove-Item -LiteralPath $ifeo -Recurse -Force
+              foreach ($image in $images) { Remove-Item -LiteralPath (Join-Path $ifeoRoot $image) -Recurse -Force }
           }
           Get-Content -LiteralPath $log | Select-Object -Last 20
+
+          # 0xC0000005 access violation, 0xC0000374 heap corruption, 0x80000003 page heap break.
+          $checkText = if ($checkCode -is [int]) { '0x{0:X8}' -f $checkCode } else { $checkCode }
+          "tls-teardown-check exit code: $checkText"
+          if ($checkCode -notin 0xC0000005, 0xC0000374, 0x80000003) {
+              "::error title=Thread teardown test::The control program exited with $checkText instead of crashing: full page heap is not in effect, or the MinGW thread_local teardown problem no longer occurs (then VectorPool's workaround may be unnecessary)"
+              exit 1
+          }
           $finished = @(Select-String -LiteralPath $log -Pattern '^Summary: ').Count -eq 1
           if ($code -ne 0 -or -not $finished) {
               "::error title=Thread teardown test::texassolver-console --worker-thread exited with code $code under full page heap (solve finished: $finished)"
@@ -180,7 +206,7 @@ jobs:
               exit 1
           }
           "### Thread teardown test" >> $env:GITHUB_STEP_SUMMARY
-          "Solved on a worker thread that then exited together with its OpenMP threads, under full page heap: passed." >> $env:GITHUB_STEP_SUMMARY
+          "Under full page heap, a control program with a plain thread_local object crashed at thread exit ($checkText), as expected with this MinGW; texassolver-console then solved on a worker thread that exited together with its OpenMP threads without an error." >> $env:GITHUB_STEP_SUMMARY
           exit 0
 
       - name: GUI launch test
