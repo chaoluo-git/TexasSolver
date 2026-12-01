@@ -30,11 +30,20 @@ LIBS += -L$$LIBOMP_PREFIX/lib -lomp
 }
 
 win32: {
-QMAKE_CXXFLAGS += -openmp
-QMAKE_LFLAGS += -openmp
 # Peak memory for the progress log (GetProcessMemoryInfo), see TexasSolverGui.pro.
 SOURCES += $$ROOT/src/runtime/processstats_win.cpp
 LIBS += -lpsapi
+}
+
+win32-g++: {
+CONFIG += c++17
+QMAKE_CXXFLAGS += -fopenmp
+QMAKE_LFLAGS += -fopenmp
+}
+
+win32-msvc*: {
+QMAKE_CXXFLAGS += -openmp
+QMAKE_LFLAGS += -openmp
 }
 
 linux: {

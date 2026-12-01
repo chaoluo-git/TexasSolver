@@ -41,18 +41,23 @@ LIBS += -framework Foundation
 }
 
 win32: {
-QMAKE_CXXFLAGS+= -openmp
-QMAKE_LFLAGS +=  -openmp
 RC_ICONS = imgs/texassolver_logo.ico
 # Peak memory for the progress log (GetProcessMemoryInfo).
 SOURCES += src/runtime/processstats_win.cpp
 LIBS += -lpsapi
 }
 
-win64: {
-QMAKE_CXXFLAGS+= -openmp
-QMAKE_LFLAGS +=  -openmp
-RC_ICONS = imgs/texassolver_logo.ico
+# MinGW, used for the Windows packages (build-windows.ps1, .github/workflows/windows.yml).
+win32-g++: {
+CONFIG += c++17
+QMAKE_CXXFLAGS += -fopenmp
+QMAKE_LFLAGS += -fopenmp
+}
+
+# MSVC (not built by CI).
+win32-msvc*: {
+QMAKE_CXXFLAGS += -openmp
+QMAKE_LFLAGS += -openmp
 }
 
 linux: {

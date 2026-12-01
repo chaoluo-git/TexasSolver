@@ -37,6 +37,18 @@ brew install qt@5 libomp
 
 产物位于 `build-mac/TexasSolverGui.app` 和 `build-mac/TexasSolverGui.dmg`（ad-hoc 签名，仅适用于本机架构）。
 
+### Windows 安装包与在 Windows 上构建
+
+每次向 `master` 推送，GitHub Actions 都会构建 Windows x64 安装包（[Windows build 工作流](https://github.com/chaoluo-git/TexasSolver/actions/workflows/windows.yml)）。打开一次成功的运行，下载构建产物 `TexasSolverGui-windows-x64`（需要登录 GitHub，产物保留 90 天），把其中的 ZIP 完整解压后运行 `TexasSolverGui.exe`。除了打包，工作流还会在 Windows 上求解一个测试局面，并从安装包启动一次图形界面。
+
+自行构建时，安装 Qt 5.15.2 的 MinGW x64 版本和配套的 MinGW 8.1.0 x64 工具链，按实际安装位置调整路径后，在 PowerShell 中运行：
+
+```powershell
+./build-windows.ps1 -QtDirectory 'C:\Qt\5.15.2\mingw81_64' -MinGWDirectory 'C:\Qt\Tools\mingw810_64'
+```
+
+安装包生成在 `dist/TexasSolverGui-windows-x64.zip`。
+
 ## 图形界面版本使用
 
 在安装solver之后，双击应用的图标 (在windows下，双击TexasSolverGui.exe；在mac下，双击 TexasSolverGui.app) 来运行TexasSolver。

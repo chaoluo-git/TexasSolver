@@ -4,6 +4,9 @@
 #include <cstddef>
 #include <utility>
 #include <vector>
+#if defined(__MINGW32__)
+#include <pthread.h>
+#endif
 
 // Per-thread free list of float vectors. The solver recursion creates several short-lived
 // vectors per tree node; reusing their storage avoids most malloc/free calls and the zero-fill
@@ -12,8 +15,22 @@
 class VectorPool {
 public:
     static VectorPool& local() {
+#if defined(__MINGW32__)
+        // MinGW-w64 with GCC 8 and winpthreads (the toolchain of the Qt 5.15 packages) frees a
+        // thread's emulated TLS block before it runs the thread's thread_local destructors, so a
+        // thread_local VectorPool would be destroyed from freed memory whenever a solving or an
+        // OpenMP thread exits. Keep only a trivially destructible pointer in TLS and delete the
+        // pool from a pthread key destructor, which receives the pointer itself.
+        static thread_local VectorPool* pool = nullptr;
+        if (pool == nullptr) {
+            pool = new VectorPool;
+            pthread_setspecific(threadExitKey(), pool);
+        }
+        return *pool;
+#else
         static thread_local VectorPool pool;
         return pool;
+#endif
     }
 
     // Vector of size n whose elements are unspecified: the caller must overwrite all of them.
@@ -41,6 +58,16 @@ public:
 private:
     static const std::size_t kMaxFree = 256;
     VectorPool() { free_.reserve(kMaxFree); }
+#if defined(__MINGW32__)
+    static pthread_key_t threadExitKey() {
+        static const pthread_key_t key = [] {
+            pthread_key_t new_key;
+            pthread_key_create(&new_key, [](void* pool) { delete static_cast<VectorPool*>(pool); });
+            return new_key;
+        }();
+        return key;
+    }
+#endif
     std::vector<std::vector<float>> free_;
 };
 

@@ -1,0 +1,235 @@
+name: Windows build
+
+on:
+  push:
+    branches: [master]
+    paths-ignore: ['docs/**', '**.md']
+  pull_request:
+    branches: [master]
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64 (MinGW)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PACKAGE: TexasSolverGui-windows-x64
+      # Console programs started by the runner may have no console window; Qt would then
+      # send qDebug() output to the debugger instead of stderr.
+      QT_FORCE_STDERR_LOGGING: '1'
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Qt 5.15.2 and MinGW 8.1
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '5.15.2'
+          host: windows
+          target: desktop
+          arch: win64_mingw81
+          tools: tools_mingw,qt.tools.win64_mingw810
+          cache: true
+
+      - name: Build and package the GUI
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'build-gui.log'
+          $mingw = Join-Path $env:IQTA_TOOLS 'mingw810_64'
+          & pwsh -NoProfile -File ./build-windows.ps1 -QtDirectory $env:QT_ROOT_DIR -MinGWDirectory $mingw *> $log
+          $code = $LASTEXITCODE
+          Get-Content -LiteralPath $log
+          if ($code -ne 0) {
+              & ./.github/scripts/report-failure.ps1 -Title 'GUI build failed' -Path $log
+              exit 1
+          }
+          $zip = Get-Item -LiteralPath "dist/$env:PACKAGE.zip"
+          "## Windows package" >> $env:GITHUB_STEP_SUMMARY
+          "``$($zip.Name)``, $([math]::Round($zip.Length / 1MB, 1)) MB" >> $env:GITHUB_STEP_SUMMARY
+          exit 0
+
+      - name: Build the console solver
+        run: |
+          $env:PATH = "$(Join-Path $env:QT_ROOT_DIR 'bin');$(Join-Path $env:IQTA_TOOLS 'mingw810_64\bin');$env:PATH"
+          $build = Join-Path $env:RUNNER_TEMP 'console-build'
+          New-Item -ItemType Directory -Force -Path $build | Out-Null
+          $log = Join-Path $env:RUNNER_TEMP 'build-console.log'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'benchmark\console\TexasSolverConsole.pro'
+          Push-Location -LiteralPath $build
+          & qmake.exe -spec win32-g++ $project 'CONFIG+=release' 'CONFIG-=debug' 'CONFIG-=debug_and_release' 'DESTDIR=release' *> $log
+          $code = $LASTEXITCODE
+          if ($code -eq 0) {
+              & mingw32-make.exe "-j$env:NUMBER_OF_PROCESSORS" *>> $log
+              $code = $LASTEXITCODE
+          }
+          Pop-Location
+          Get-Content -LiteralPath $log
+          if ($code -ne 0) {
+              & ./.github/scripts/report-failure.ps1 -Title 'Console build failed' -Path $log
+              exit 1
+          }
+          "CONSOLE_EXE=$(Join-Path $build 'release\texassolver-console.exe')" >> $env:GITHUB_ENV
+          exit 0
+
+      - name: Solver test
+        run: |
+          $env:PATH = "$(Join-Path $env:QT_ROOT_DIR 'bin');$(Join-Path $env:IQTA_TOOLS 'mingw810_64\bin');$env:PATH"
+          $work = Join-Path $env:RUNNER_TEMP 'solver-test'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $resources = Join-Path $env:GITHUB_WORKSPACE 'resources'
+          # Set-Content writes CRLF line endings, which the config reader has to accept.
+          $config = Join-Path $work 'turn_iso.txt'
+          (Get-Content -LiteralPath benchmark/regression/configs/turn_iso.txt) -replace '^set_thread_num .*', 'set_thread_num 4' |
+              Set-Content -LiteralPath $config
+          $log = Join-Path $work 'log.txt'
+          Push-Location -LiteralPath $work
+          & $env:CONSOLE_EXE -i $config -r $resources *> $log
+          $code = $LASTEXITCODE
+          Pop-Location
+          Get-Content -LiteralPath $log | Select-Object -Last 40
+
+          $failures = [System.Collections.Generic.List[string]]::new()
+          if ($code -ne 0) { $failures.Add("texassolver-console exited with code $code") }
+          $unknown = @(Select-String -LiteralPath $log -SimpleMatch 'command not recognized')
+          if ($unknown.Count -gt 0) { $failures.Add("Unrecognized config command: $($unknown[0].Line)") }
+          $values = @(Select-String -LiteralPath $log -Pattern 'Total exploitability (\S+) precent' |
+              ForEach-Object { [double]$_.Matches[0].Groups[1].Value })
+          # Reference values of the macOS arm64 build. Compilers round differently, so allow a tolerance.
+          if ($values.Count -ne 6) {
+              $failures.Add("Expected 6 exploitability lines, found $($values.Count)")
+          } else {
+              if ([math]::Abs($values[0] / 81.438 - 1) -gt 0.001) { $failures.Add("Initial exploitability $($values[0])% differs from 81.438%") }
+              if ([math]::Abs($values[-1] / 1.19798 - 1) -gt 0.02) { $failures.Add("Final exploitability $($values[-1])% differs from 1.19798%") }
+          }
+          foreach ($dump in 'output_result.json', 'output_evs.json') {
+              & python -c "import json, sys; json.load(open(sys.argv[1], encoding='utf-8'))" (Join-Path $work $dump)
+              if ($LASTEXITCODE -ne 0) { $failures.Add("$dump is missing or not valid JSON") }
+          }
+
+          "### Solver test (turn spot, 4 threads)" >> $env:GITHUB_STEP_SUMMARY
+          "Exploitability at each log interval: $($values -join ', ') (% of pot; macOS reference 81.438 ... 1.19798)" >> $env:GITHUB_STEP_SUMMARY
+          if ($failures.Count -gt 0) {
+              foreach ($failure in $failures) { "::error title=Solver test::$failure" }
+              & ./.github/scripts/report-failure.ps1 -Title 'Solver test log' -Path $log
+              exit 1
+          }
+          exit 0
+
+      - name: Thread teardown test (full page heap)
+        run: |
+          $env:PATH = "$(Join-Path $env:QT_ROOT_DIR 'bin');$(Join-Path $env:IQTA_TOOLS 'mingw810_64\bin');$env:PATH"
+          $work = Join-Path $env:RUNNER_TEMP 'solver-test'
+          $resources = Join-Path $env:GITHUB_WORKSPACE 'resources'
+          $config = Join-Path $work 'teardown.txt'
+          (Get-Content -LiteralPath (Join-Path $work 'turn_iso.txt')) -replace '^set_max_iteration .*', 'set_max_iteration 11' |
+              Where-Object { $_ -notmatch '^(set_dump_rounds|dump_result|dump_evs) ' } |
+              Set-Content -LiteralPath $config
+          $log = Join-Path $work 'teardown-log.txt'
+          # Full page heap makes freed memory inaccessible, so a use after free crashes at once.
+          # The GUI solves on a thread that exits afterwards; --worker-thread does the same, so
+          # the thread-local data of that thread and of its OpenMP threads is torn down here.
+          $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\texassolver-console.exe'
+          New-Item -Path $ifeo -Force | Out-Null
+          New-ItemProperty -Path $ifeo -Name GlobalFlag -PropertyType DWord -Value 0x02000000 -Force | Out-Null
+          New-ItemProperty -Path $ifeo -Name PageHeapFlags -PropertyType DWord -Value 3 -Force | Out-Null
+          try {
+              Push-Location -LiteralPath $work
+              & $env:CONSOLE_EXE --worker-thread -i $config -r $resources *> $log
+              $code = $LASTEXITCODE
+              Pop-Location
+          } finally {
+              Remove-Item -LiteralPath $ifeo -Recurse -Force
+          }
+          Get-Content -LiteralPath $log | Select-Object -Last 20
+          $finished = @(Select-String -LiteralPath $log -Pattern '^Summary: ').Count -eq 1
+          if ($code -ne 0 -or -not $finished) {
+              "::error title=Thread teardown test::texassolver-console --worker-thread exited with code $code under full page heap (solve finished: $finished)"
+              & ./.github/scripts/report-failure.ps1 -Title 'Thread teardown test log' -Path $log
+              exit 1
+          }
+          "### Thread teardown test" >> $env:GITHUB_STEP_SUMMARY
+          "Solved on a worker thread that then exited together with its OpenMP threads, under full page heap: passed." >> $env:GITHUB_STEP_SUMMARY
+          exit 0
+
+      - name: GUI launch test
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'gui-test'
+          Expand-Archive -LiteralPath "dist/$env:PACKAGE.zip" -DestinationPath $root -Force
+          $app = Join-Path $root $env:PACKAGE
+          $exe = Join-Path $app 'TexasSolverGui.exe'
+          # Skip the first-run language dialog so that the main window opens and loads the hand ranks.
+          $settings = 'HKCU:\Software\TexasSolver\Setting\solver'
+          New-Item -Path $settings -Force | Out-Null
+          New-ItemProperty -Path $settings -Name language -PropertyType String -Value 'CN' -Force | Out-Null
+          # Only the package and Windows itself may provide DLLs and Qt plugins.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($name in 'QT_PLUGIN_PATH', 'QML2_IMPORT_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH') {
+              Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
+          }
+
+          function Get-LoadedModules($Process) {
+              try { return @($Process.Modules | ForEach-Object { $_.FileName }) } catch { return @() }
+          }
+          $process = Start-Process -FilePath $exe -WorkingDirectory $app -PassThru
+          $failure = $null
+          $loaded = @()
+          try {
+              $deadline = (Get-Date).AddSeconds(60)
+              while ($true) {
+                  Start-Sleep -Seconds 2
+                  if ($process.HasExited) { $failure = "TexasSolverGui exited with code $($process.ExitCode)"; break }
+                  $process.Refresh()
+                  $loaded = Get-LoadedModules $process
+                  if ($loaded | Where-Object { $_ -like '*\platforms\qwindows.dll' }) { break }
+                  if ((Get-Date) -gt $deadline) { $failure = 'The Qt platform plugin was not loaded within 60 seconds'; break }
+              }
+              if (-not $failure) {
+                  # Give the main window time to load the hand ranks.
+                  Start-Sleep -Seconds 10
+                  if ($process.HasExited) { $failure = "TexasSolverGui exited with code $($process.ExitCode) after starting" }
+              }
+              if (-not $failure) {
+                  $process.Refresh()
+                  $loaded = Get-LoadedModules $process
+                  foreach ($dll in 'Qt5Core.dll', 'Qt5Gui.dll', 'Qt5Widgets.dll', 'platforms\qwindows.dll', 'libgomp-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll') {
+                      if ($loaded -notcontains (Join-Path $app $dll)) {
+                          $leaf = Split-Path -Path $dll -Leaf
+                          $other = @($loaded | Where-Object { (Split-Path -Path $_ -Leaf) -eq $leaf })
+                          $failure = if ($other) { "$dll was loaded from $($other -join ', ') instead of the package" } else { "$dll was not loaded" }
+                          break
+                      }
+                  }
+              }
+          } finally {
+              if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+          'Loaded modules:'
+          $loaded
+          if ($failure) {
+              "::error title=GUI launch test::$failure"
+              exit 1
+          }
+          "### GUI launch test" >> $env:GITHUB_STEP_SUMMARY
+          "TexasSolverGui.exe started from the extracted package with only Windows system folders on PATH and loaded Qt, its platform plugin and the MinGW and OpenMP runtimes from the package." >> $env:GITHUB_STEP_SUMMARY
+          exit 0
+
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: TexasSolverGui-windows-x64
+          path: dist/TexasSolverGui-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0

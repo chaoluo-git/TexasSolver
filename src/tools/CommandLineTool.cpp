@@ -69,6 +69,8 @@ void CommandLineTool::execFromFile(string input_file){
     std::string input_line;
     while (std::getline(infile, input_line))
     {
+        // Files edited or checked out on Windows end their lines with "\r\n".
+        if (!input_line.empty() && input_line.back() == '\r') input_line.pop_back();
         this->processCommand(input_line);
     }
 

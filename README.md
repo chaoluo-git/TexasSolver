@@ -41,6 +41,18 @@ brew install qt@5 libomp
 
 The output is `build-mac/TexasSolverGui.app` and `build-mac/TexasSolverGui.dmg` (ad-hoc signed, host architecture only).
 
+### Windows package and building on Windows
+
+Every push to `master` builds a Windows x64 package with GitHub Actions ([Windows build](https://github.com/chaoluo-git/TexasSolver/actions/workflows/windows.yml)). Open a successful run, download the `TexasSolverGui-windows-x64` artifact (sign in to GitHub; artifacts are kept for 90 days), unzip the ZIP inside it completely and run `TexasSolverGui.exe`. Besides packaging, the workflow solves a test spot on Windows and starts the GUI from the package.
+
+To build it yourself, install Qt 5.15.2 for MinGW x64 and the matching MinGW 8.1.0 x64 toolchain, adjust the paths and run in PowerShell:
+
+```powershell
+./build-windows.ps1 -QtDirectory 'C:\Qt\5.15.2\mingw81_64' -MinGWDirectory 'C:\Qt\Tools\mingw810_64'
+```
+
+The package is written to `dist/TexasSolverGui-windows-x64.zip`.
+
 ## GUI version Usage
 
 After install the solver, double click the application binary (TexasSolverGui.exe in windows or TexasSolverGui.app in MacOS) to run TexasSolver.

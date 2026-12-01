@@ -85,6 +85,15 @@ brew install qt@5 libomp
 BUILD_DIR="$HOME/build/texassolver" ./build-macos.sh
 ```
 
+### 1.5 Windows 版
+
+本文以 macOS 版为准，Windows 版的界面和用法相同。Windows x64 安装包由 GitHub Actions 的 Windows build 工作流在每次向 `master` 推送时构建：在一次成功的运行里下载构建产物 `TexasSolverGui-windows-x64`（需要登录 GitHub），把其中的 ZIP 完整解压，运行 `TexasSolverGui.exe`。不要只把 exe 拷出来单独运行，它依赖同一文件夹里的 Qt、MinGW 和 OpenMP 运行库。自行构建的方法见 README 的「Windows 安装包与在 Windows 上构建」一节。
+
+与 macOS 版的差别：
+
+- 参数、范围文件和导出的 JSON 默认放在程序的工作目录下（3.6 节），双击启动时就是解压出的文件夹。
+- 没有防止系统睡眠的处理（第 8 节），长时间求解时请在系统设置里关闭自动睡眠。
+
 ## 2. 首次启动与语言
 
 第一次启动时会弹出「select language」对话框，可选 `English` 或 `简体中文`。选择会被保存，以后启动不再询问。
@@ -608,16 +617,17 @@ mkdir -p ~/build/texassolver-console && cd ~/build/texassolver-console
 make -j"$(sysctl -n hw.ncpu)"
 ```
 
-可执行文件是构建目录下的 `texassolver-console`。`.pro` 文件里也有 Windows 和 Linux 的编译设置，但本文只在 macOS 上验证过。
+可执行文件是构建目录下的 `texassolver-console`。Windows 上，GitHub Actions 的 Windows build 工作流会用 MinGW 编译它，并实际求解一个测试局面；Linux 的编译设置没有验证过。
 
 ### 10.2 运行
 
 ```bash
-texassolver-console -i <配置文件> [-r <资源目录>] [-m holdem|shortdeck]
+texassolver-console -i <配置文件> [-r <资源目录>] [-m holdem|shortdeck] [--worker-thread]
 ```
 
 - `-r`：包含 `compairer/` 的资源目录，默认是当前目录下的 `./resources`，一般指向仓库里的 `resources`。
 - `-m`：`holdem`（默认）或 `shortdeck`。
+- `--worker-thread`：在一个单独的线程里执行配置，结束后该线程连同它启动的 OpenMP 线程一起退出，与 GUI 的做法相同。结果与不加这个选项时逐位一致，用于测试线程退出时的清理。
 
 例如在一个空的工作目录里运行 benchmark 配置：
 
@@ -631,7 +641,7 @@ mkdir -p ~/texassolver-run && cd ~/texassolver-run
 
 ### 10.3 配置文件
 
-每行一条命令，按顺序执行；命令和参数之间用一个空格隔开，参数里不能再有空格。
+每行一条命令，按顺序执行；命令和参数之间用一个空格隔开，参数里不能再有空格。行尾可以是 Windows 的 CRLF 换行。
 
 | 命令 | 作用 |
 | --- | --- |
